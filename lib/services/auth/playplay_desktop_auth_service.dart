@@ -1,0 +1,555 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
+import '../network/http2_client.dart';
+import '../playplay/playplay_native_ffi.dart';
+import '../storage/auth_session_store.dart';
+import 'account_profile_service.dart';
+import 'auth_constants.dart';
+import 'client_profile.dart';
+import 'desktop_oauth_callback.dart';
+
+/// Optional Desktop OAuth. Its access and client tokens are independent of
+/// the Web session. Only a grant verified against the current Web account
+/// may be used for catalog and library requests.
+class PlayPlayDesktopAuthService {
+  static const desktopClientId = SpotifyAuthConstants.desktopClientId;
+  static const desktopUserAgent = SpotifyAuthConstants.desktopUserAgent;
+  static const _scopes = [
+    'streaming',
+    'user-read-email',
+    'user-read-private',
+    'user-read-playback-state',
+    'user-modify-playback-state',
+    'playlist-read',
+    'playlist-read-private',
+    'playlist-read-collaborative',
+    'playlist-modify',
+    'playlist-modify-private',
+    'playlist-modify-public',
+    'user-library-read',
+    'user-library-modify',
+    'user-follow-read',
+    'user-follow-modify',
+    'user-personalized',
+    'user-modify',
+    'user-read-recently-played',
+    'user-top-read',
+  ];
+  static const int _refreshMarginMs = 60 * 1000;
+
+  final AuthSessionStore _storage;
+  final http.Client _client;
+
+  /// Whether the user has turned on Desktop API playback. Asked each time
+  /// before obtaining credentials, so a change in settings counts right away.
+  final bool Function() isEnabled;
+
+  final File? Function() _localDbrtsFile;
+
+  final String Function() _generateKey;
+  final String Function(String, String, String, {String? nonce}) _sign;
+  DesktopOAuthCallback? _callback;
+  int? _pendingEpoch;
+  Future<String>? _accessInFlight;
+  Future<String>? _clientTokenInFlight;
+
+  PlayPlayDesktopAuthService(
+    this._storage, {
+    required this.isEnabled,
+    http.Client? client,
+    @visibleForTesting String Function()? generateKey,
+    @visibleForTesting
+    String Function(String, String, String, {String? nonce})? sign,
+    @visibleForTesting File? Function()? localDbrtsFile,
+  }) : _client = client ?? appHttpClient(),
+       _generateKey = generateKey ?? PlayPlayNativeFfi.generateEs256Pem,
+       _sign = sign ?? PlayPlayNativeFfi.makeDpopJwt,
+       _localDbrtsFile = localDbrtsFile ?? _defaultDbrtsFile;
+
+  bool get hasDesktopCredentials =>
+      _storage.playPlayRefreshToken.isNotEmpty &&
+      _storage.playPlayDpopPem.isNotEmpty &&
+      (_storage.spDc.isEmpty || _verifiedOwner);
+
+  bool get _verifiedOwner =>
+      _storage.username.isNotEmpty &&
+      _storage.desktopOAuthOwner == _storage.username;
+
+  static bool _isFresh(int expiryMs) =>
+      expiryMs > DateTime.now().millisecondsSinceEpoch + _refreshMarginMs;
+
+  static String _randomBase64Url(int byteLen) {
+    final rng = Random.secure();
+    final bytes = Uint8List.fromList(
+      List<int>.generate(byteLen, (_) => rng.nextInt(256)),
+    );
+    return base64UrlEncode(bytes).replaceAll('=', '');
+  }
+
+  bool get hasWebSession => _storage.isLoggedIn && _storage.spDc.isNotEmpty;
+
+  bool get hasWebGrant => hasWebSession && hasDesktopCredentials;
+
+  bool get useForApi => isEnabled() && hasWebGrant;
+  bool get needsAuthorization => isEnabled() && hasWebSession && !hasWebGrant;
+
+  bool handleRedirect(Uri uri) {
+    if (!DesktopOAuthCallback.matches(uri)) return false;
+    _callback?.accept(uri);
+    return true;
+  }
+
+  void cancelAuthorization() {
+    _callback?.cancel();
+    _callback = null;
+  }
+
+  /// Open Spotify's consent page in the existing browser session. The
+  /// browser may redirect immediately for a previously approved client.
+  Future<bool> authorizeViaWebView(
+    Future<void> Function(String url) navigateWebView, {
+    Duration timeout = const Duration(minutes: 2),
+  }) async {
+    if (!isEnabled()) return false;
+    if (hasWebGrant) return true;
+    if (_callback != null) return false;
+
+    final epoch = _storage.sessionEpoch;
+    final callback = _callback = DesktopOAuthCallback(_randomBase64Url(18));
+    void checkActive() {
+      _storage.checkSession(epoch);
+      if (!identical(callback, _callback) || !isEnabled()) {
+        throw StateError('Desktop authorization cancelled');
+      }
+    }
+
+    _storage.sessionInvalidated.addListener(cancelAuthorization);
+    try {
+      await callback.listen();
+      checkActive();
+      final codeVerifier = _randomBase64Url(48);
+      final codeChallenge = base64UrlEncode(
+        sha256.convert(utf8.encode(codeVerifier)).bytes,
+      ).replaceAll('=', '');
+      final redirectUri = DesktopOAuthCallback.redirect.toString();
+      final authUri = Uri.https('accounts.spotify.com', '/authorize', {
+        'client_id': desktopClientId,
+        'response_type': 'code',
+        'redirect_uri': redirectUri,
+        'code_challenge': codeChallenge,
+        'code_challenge_method': 'S256',
+        'state': callback.state,
+        'scope': _scopes.join(' '),
+      });
+      await navigateWebView(authUri.toString()).timeout(timeout);
+      final code = await callback.result.timeout(timeout);
+      if (code == null) return false;
+      checkActive();
+      await _exchangeCodeWithDpop(
+        code: code,
+        codeVerifier: codeVerifier,
+        redirectUri: redirectUri,
+        dpopPem: _generateKey(),
+        checkActive: checkActive,
+      );
+      return true;
+    } catch (e) {
+      debugPrint('[desktop-auth] Authorization failed (${e.runtimeType})');
+      return false;
+    } finally {
+      _storage.sessionInvalidated.removeListener(cancelAuthorization);
+      if (identical(callback, _callback)) _callback = null;
+      await callback.close();
+    }
+  }
+
+  Future<String> _verifyOwner(String access) async {
+    final profiles = AccountProfileService(_client);
+    const desktop = SpotifyClientProfile.desktop;
+    final profile = await profiles
+        .fetchProfileAttributes(
+          accessToken: access,
+          clientToken: await ensureDesktopClientToken(),
+          profile: desktop,
+        )
+        .timeout(const Duration(seconds: 15));
+    final owner = profile != null && profile.id.isNotEmpty
+        ? profile.id
+        : (await profiles
+                  .fetchMe(access, profile: desktop)
+                  .timeout(const Duration(seconds: 15)))
+              ?.id;
+    if (owner == null || owner.isEmpty || owner != _storage.username) {
+      throw StateError('Could not verify Desktop account');
+    }
+    return owner;
+  }
+
+  Future<void> _exchangeCodeWithDpop({
+    required String code,
+    required String codeVerifier,
+    required String redirectUri,
+    required String dpopPem,
+    required void Function() checkActive,
+  }) async {
+    const tokenUrl = 'https://accounts.spotify.com/api/token';
+    String? nonce;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      checkActive();
+      final dpop = _sign(dpopPem, 'POST', tokenUrl, nonce: nonce);
+      final resp = await _client
+          .post(
+            Uri.parse(tokenUrl),
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'DPoP': dpop,
+              'User-Agent': desktopUserAgent,
+            },
+            body: {
+              'grant_type': 'authorization_code',
+              'code': code,
+              'redirect_uri': redirectUri,
+              'client_id': desktopClientId,
+              'code_verifier': codeVerifier,
+            },
+          )
+          .timeout(const Duration(seconds: 20));
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body) as Map<String, dynamic>;
+        final access = data['access_token'] as String? ?? '';
+        final refresh = data['refresh_token'] as String? ?? '';
+        final expiresIn = (data['expires_in'] as num?)?.toInt() ?? 3600;
+        if (access.isEmpty || refresh.isEmpty) {
+          throw StateError('OAuth token response missing access/refresh token');
+        }
+        final expiryMs =
+            DateTime.now().millisecondsSinceEpoch + expiresIn * 1000;
+        checkActive();
+        final owner = await _verifyOwner(access);
+        checkActive();
+        final saved = await _storage.setPlayPlayCredentials(
+          owner: owner,
+          refreshToken: refresh,
+          dpopPem: dpopPem,
+          accessToken: access,
+          accessExpiryMs: expiryMs,
+        );
+        if (!saved) throw StateError('Could not save Desktop grant');
+        return;
+      }
+      final nextNonce =
+          resp.headers['dpop-nonce'] ?? resp.headers['DPoP-Nonce'];
+      if (nextNonce != null && nextNonce.isNotEmpty && attempt == 0) {
+        nonce = nextNonce;
+        continue;
+      }
+      throw StateError(
+        'Desktop OAuth2 code exchange failed HTTP ${resp.statusCode}',
+      );
+    }
+  }
+
+  /// Optional zero-network fallback on desktop: imports local Spotify Desktop
+  /// `dbrts` (DpopBoundRefreshTokenStorage) if present. The file isn't read
+  /// while the Desktop API setting is off.
+  Future<bool> tryImportLocalDbrts() async {
+    if (hasDesktopCredentials) return true;
+    if (!isEnabled() || _storage.spDc.isNotEmpty) return false;
+    final epoch = _storage.sessionEpoch;
+    final File? f = _localDbrtsFile();
+    if (f == null || !f.existsSync()) return false;
+    try {
+      final raw = await f.readAsBytes();
+      _storage.checkSession(epoch);
+      if (!isEnabled() || _storage.spDc.isNotEmpty) return false;
+      final top = _pbFields(raw);
+      final itemBytes = top.firstWhere((e) => e.$1 == 1).$2;
+      final item = _pbFields(itemBytes);
+      final rtMsg = _pbFields(item.firstWhere((e) => e.$1 == 1).$2);
+      final dpopMsg = _pbFields(item.firstWhere((e) => e.$1 == 2).$2);
+      final refreshToken = utf8.decode(rtMsg.firstWhere((e) => e.$1 == 1).$2);
+      final pem = utf8.decode(
+        _pbFields(
+          dpopMsg.firstWhere((e) => e.$1 == 1).$2,
+        ).firstWhere((e) => e.$1 == 1).$2,
+      );
+      if (refreshToken.isNotEmpty && pem.contains('PRIVATE KEY')) {
+        await _storage.setPlayPlayCredentials(
+          refreshToken: refreshToken,
+          dpopPem: pem,
+          accessToken: '',
+          accessExpiryMs: 0,
+        );
+        debugPrint('[playplay-auth] Auto-imported local Spotify Desktop dbrts');
+        return true;
+      }
+    } catch (e) {
+      debugPrint('[playplay-auth] Local dbrts import skipped: $e');
+    }
+    return false;
+  }
+
+  static File? _defaultDbrtsFile() {
+    if (kIsWeb) return null;
+    if (Platform.isWindows) {
+      final local = Platform.environment['LOCALAPPDATA'] ?? '';
+      return local.isEmpty ? null : File('$local\\Spotify\\dbrts');
+    }
+    if (Platform.isMacOS) {
+      final home = Platform.environment['HOME'] ?? '';
+      return home.isEmpty
+          ? null
+          : File('$home/Library/Application Support/Spotify/dbrts');
+    }
+    if (Platform.isLinux) {
+      final home = Platform.environment['HOME'] ?? '';
+      final xdg = Platform.environment['XDG_CACHE_HOME'] ?? '$home/.cache';
+      return File('$xdg/spotify/dbrts');
+    }
+    return null;
+  }
+
+  void _checkPendingSession() {
+    final epoch = _storage.sessionEpoch;
+    _storage.checkSession(epoch);
+    if (epoch == _pendingEpoch) return;
+    _pendingEpoch = epoch;
+    _accessInFlight = null;
+    _clientTokenInFlight = null;
+  }
+
+  /// Returns a valid Desktop DPoP-refreshed Bearer Access Token.
+  Future<String> ensureDesktopAccessToken() async {
+    _checkPendingSession();
+    if (!hasDesktopCredentials) {
+      await tryImportLocalDbrts();
+    }
+    if (!hasDesktopCredentials) {
+      throw StateError('Desktop PlayPlay credentials not available');
+    }
+    if (_storage.playPlayAccessToken.isNotEmpty &&
+        _isFresh(_storage.playPlayAccessExpiry)) {
+      return _storage.playPlayAccessToken;
+    }
+    if (_accessInFlight != null) return _accessInFlight!;
+    late final Future<String> pending;
+    pending = _refreshDesktopAccessToken().whenComplete(() {
+      if (identical(_accessInFlight, pending)) _accessInFlight = null;
+    });
+    return _accessInFlight = pending;
+  }
+
+  Future<String> _refreshDesktopAccessToken() async {
+    const tokenUrl = 'https://accounts.spotify.com/api/token';
+    final epoch = _storage.sessionEpoch;
+    final pem = _storage.playPlayDpopPem;
+    final refreshToken = _storage.playPlayRefreshToken;
+    String? nonce;
+
+    for (var attempt = 0; attempt < 2; attempt++) {
+      final dpop = _sign(pem, 'POST', tokenUrl, nonce: nonce);
+      final resp = await _client
+          .post(
+            Uri.parse(tokenUrl),
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'DPoP': dpop,
+              'User-Agent': desktopUserAgent,
+            },
+            body: {
+              'grant_type': 'refresh_token',
+              'refresh_token': refreshToken,
+              'client_id': desktopClientId,
+            },
+          )
+          .timeout(const Duration(seconds: 20));
+      if (resp.statusCode == 200) {
+        final data = jsonDecode(resp.body) as Map<String, dynamic>;
+        final access = data['access_token'] as String? ?? '';
+        final newRefresh = (data['refresh_token'] as String?) ?? refreshToken;
+        final expiresIn = (data['expires_in'] as num?)?.toInt() ?? 3600;
+        final expiryMs =
+            DateTime.now().millisecondsSinceEpoch + expiresIn * 1000;
+        _storage.checkSession(epoch);
+        if (access.isEmpty || refreshToken != _storage.playPlayRefreshToken) {
+          throw StateError('Invalid or superseded Desktop refresh');
+        }
+        await _storage.setPlayPlayCredentials(
+          owner: _storage.desktopOAuthOwner,
+          refreshToken: newRefresh,
+          dpopPem: pem,
+          accessToken: access,
+          accessExpiryMs: expiryMs,
+        );
+        return access;
+      }
+      final nextNonce =
+          resp.headers['dpop-nonce'] ?? resp.headers['DPoP-Nonce'];
+      if (nextNonce != null && nextNonce.isNotEmpty && attempt == 0) {
+        nonce = nextNonce;
+        continue;
+      }
+      // A revoked grant must not prevent reauthorization on the next
+      // enable. Do not sign out Web or retry a possibly non-idempotent write.
+      if (resp.statusCode == 400 || resp.statusCode == 401) {
+        _storage.checkSession(epoch);
+        final error = jsonDecode(resp.body);
+        if (error is Map &&
+            error['error'] == 'invalid_grant' &&
+            refreshToken == _storage.playPlayRefreshToken) {
+          await _storage.setPlayPlayCredentials(
+            refreshToken: '',
+            dpopPem: '',
+            accessToken: '',
+            accessExpiryMs: 0,
+          );
+        }
+      }
+      throw StateError('Desktop DPoP refresh failed HTTP ${resp.statusCode}');
+    }
+    throw StateError('Desktop DPoP refresh exhausted retries');
+  }
+
+  /// Returns a valid Desktop `client-token` matching `desktopClientId`.
+  Future<String> ensureDesktopClientToken() async {
+    _checkPendingSession();
+    if (_storage.playPlayClientToken.isNotEmpty &&
+        _isFresh(_storage.playPlayClientTokenExpiry)) {
+      return _storage.playPlayClientToken;
+    }
+    if (_clientTokenInFlight != null) return _clientTokenInFlight!;
+    late final Future<String> pending;
+    pending = _fetchDesktopClientToken().whenComplete(() {
+      if (identical(_clientTokenInFlight, pending)) _clientTokenInFlight = null;
+    });
+    return _clientTokenInFlight = pending;
+  }
+
+  Future<String> _fetchDesktopClientToken() async {
+    final epoch = _storage.sessionEpoch;
+    final winData = _concat([
+      _pbVarint(1, 10),
+      _pbVarint(3, 22631),
+      _pbVarint(5, 9),
+    ]);
+    final sdkData = _concat([
+      _pbBytes(1, _pbBytes(4, winData)),
+      _pbBytes(2, utf8.encode(_randomBase64Url(16))),
+    ]);
+    final clientData = _concat([
+      _pbBytes(1, utf8.encode(SpotifyAuthConstants.desktopVersion)),
+      _pbBytes(2, utf8.encode(desktopClientId)),
+      _pbBytes(3, sdkData),
+    ]);
+    final pbReq = _concat([_pbVarint(1, 1), _pbBytes(2, clientData)]);
+
+    final resp = await _client
+        .post(
+          Uri.parse('https://clienttoken.spotify.com/v1/clienttoken'),
+          headers: {
+            'Content-Type': 'application/x-protobuf',
+            'Accept': 'application/json',
+            'User-Agent': desktopUserAgent,
+          },
+          body: pbReq,
+        )
+        .timeout(const Duration(seconds: 20));
+    if (resp.statusCode != 200) {
+      throw StateError('Desktop client-token HTTP ${resp.statusCode}');
+    }
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final granted = data['granted_token'] as Map<String, dynamic>?;
+    final token = granted?['token'] as String? ?? '';
+    final ttl = (granted?['expires_after_seconds'] as num?)?.toInt() ?? 3600;
+    if (token.isEmpty) {
+      throw StateError('Desktop client-token response missing token');
+    }
+    final expiryMs = DateTime.now().millisecondsSinceEpoch + ttl * 1000;
+    _storage.checkSession(epoch);
+    await _storage.setPlayPlayClientToken(token, expiryMs);
+    return token;
+  }
+
+  // Minimal Protobuf helpers for dbrts & client-token
+  static Uint8List _encodeVarint(int value) {
+    final out = <int>[];
+    var v = value;
+    while (true) {
+      final b = v & 0x7F;
+      v >>>= 7;
+      if (v != 0) {
+        out.add(b | 0x80);
+      } else {
+        out.add(b);
+        break;
+      }
+    }
+    return Uint8List.fromList(out);
+  }
+
+  static Uint8List _pbVarint(int fn, int v) => v == 0
+      ? Uint8List(0)
+      : _concat([_encodeVarint((fn << 3) | 0), _encodeVarint(v)]);
+
+  static Uint8List _pbBytes(int fn, List<int> b) => b.isEmpty
+      ? Uint8List(0)
+      : _concat([
+          _encodeVarint((fn << 3) | 2),
+          _encodeVarint(b.length),
+          Uint8List.fromList(b),
+        ]);
+
+  static Uint8List _concat(List<Uint8List> parts) {
+    final total = parts.fold<int>(0, (s, p) => s + p.length);
+    final out = Uint8List(total);
+    var off = 0;
+    for (final p in parts) {
+      out.setAll(off, p);
+      off += p.length;
+    }
+    return out;
+  }
+
+  static List<(int, Uint8List)> _pbFields(Uint8List buf) {
+    final out = <(int, Uint8List)>[];
+    var pos = 0;
+    int readVarint() {
+      var res = 0;
+      var shift = 0;
+      while (pos < buf.length) {
+        final b = buf[pos++];
+        res |= (b & 0x7F) << shift;
+        if ((b & 0x80) == 0) return res;
+        shift += 7;
+      }
+      throw const FormatException('Truncated varint');
+    }
+
+    while (pos < buf.length) {
+      final tag = readVarint();
+      final fn = tag >> 3;
+      final wt = tag & 7;
+      if (wt == 0) {
+        readVarint();
+      } else if (wt == 2) {
+        final len = readVarint();
+        out.add((fn, Uint8List.sublistView(buf, pos, pos + len)));
+        pos += len;
+      } else if (wt == 1) {
+        pos += 8;
+      } else if (wt == 5) {
+        pos += 4;
+      } else {
+        break;
+      }
+    }
+    return out;
+  }
+}
