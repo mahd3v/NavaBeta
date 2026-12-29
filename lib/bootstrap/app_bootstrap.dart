@@ -32,6 +32,7 @@ import '../services/backup/playlist_backup_service.dart';
 import '../services/cache/artwork_cache.dart';
 import '../services/cache/cache_directory_access.dart';
 import '../services/cache/cache_location.dart';
+import '../services/downloads/track_download_service.dart';
 import '../services/eme/eme_audio_engine.dart';
 import '../services/eme/eme_player.dart';
 import '../services/eme/license_client.dart';
@@ -466,6 +467,17 @@ Future<Widget> initializeFlutifyApp(
   trackAudioSource.maxCacheBytes =
       storageService.cache.audioCacheLimitMb * 1024 * 1024;
   audioCacheLocation.addListener(() => unawaited(trackAudioSource.trimCache()));
+
+  // Offline downloads: the list lives in the support directory; the audio
+  // files stay pinned in the cache directory they were downloaded into.
+  final downloadService = TrackDownloadService(
+    source: trackAudioSource,
+    indexFile: File(
+      '${supportDir.path}${Platform.pathSeparator}downloads.json',
+    ),
+    isFileInUse: trackAudioSource.isCacheFileInUse,
+  );
+  await downloadService.load();
   audioCacheLocation.artworkMaintenance = artworkCache.maintain;
   CachedNetworkImageProvider.defaultCacheManager = artworkCache;
 
@@ -490,6 +502,7 @@ Future<Widget> initializeFlutifyApp(
     webTokenService: webTokenService,
     playPlayDesktopAuth: playPlayDesktopAuth,
     trackAudioLoader: trackAudioSource,
+    downloadService: downloadService,
     playbackSessionStore: sessionStore,
     mediaControls: mediaControls,
     networkProxy: NetworkProxy.instance,

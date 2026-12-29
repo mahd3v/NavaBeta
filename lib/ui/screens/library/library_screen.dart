@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/utils/byte_size.dart';
 import '../../../core/utils/pinyin_sort.dart';
 import '../../../l10n/l10n.dart';
 import '../../../models/album.dart';
@@ -9,6 +10,7 @@ import '../../../models/artist.dart';
 import '../../../models/playlist.dart';
 import '../../../providers/library_provider.dart';
 import '../../../providers/preferences_provider.dart';
+import '../../../services/downloads/track_download_service.dart';
 import '../../../theme/flutify_tokens.dart';
 import '../../../theme/md3e_shapes.dart';
 import '../../navigation/app_routes.dart';
@@ -198,6 +200,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           (p) => p?.prefs.librarySort,
         ) ??
         _unsavedSort;
+    final downloads = context.watch<TrackDownloadService?>();
     final items = _buildItems(playlists, artists, albums, likedCount, sort);
 
     return Scaffold(
@@ -264,6 +267,76 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ],
               ),
             ),
+
+            // Downloads: a section of its own, kept apart from the
+            // playlists / artists / albums below; opens its own page.
+            if (downloads != null && downloads.isAvailable)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: Material(
+                  color: colorScheme.primaryContainer,
+                  borderRadius: context.tokens.radius(
+                    MD3EShapes.radiusMedium,
+                  ),
+                  child: InkWell(
+                    borderRadius: context.tokens.radius(
+                      MD3EShapes.radiusMedium,
+                    ),
+                    onTap: () => AppRoutes.openDownloads(context),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.download_done_rounded,
+                            color: colorScheme.onPrimaryContainer,
+                            size: 28,
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  l10n.downloadsTitle,
+                                  style: TextStyle(
+                                    color: colorScheme.onPrimaryContainer,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  l10n.subtitleJoin(
+                                    l10n.songCount(
+                                      downloads.downloads.length,
+                                    ),
+                                    ByteSize.format(
+                                      downloads.totalSizeBytes,
+                                    ),
+                                  ),
+                                  style: TextStyle(
+                                    color: colorScheme.onPrimaryContainer
+                                        .withAlpha(200),
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: colorScheme.onPrimaryContainer,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
 
             // Filter pills (tap again to clear the filter)
             SizedBox(

@@ -3777,4 +3777,42 @@ class AppLocalizationsEn extends AppLocalizations {
   String ohosContinued(String track) {
     return 'Continuing “$track”';
   }
+
+  @override
+  String get downloadTrack => 'Download';
+
+  @override
+  String downloadDownloading(int percent) {
+    return 'Downloading… $percent%';
+  }
+
+  @override
+  String get downloadDownloaded => 'Downloaded';
+
+  @override
+  String get downloadRemove => 'Remove download';
+
+  @override
+  String get downloadFailed => 'Download failed';
+
+  @override
+  String get downloadRetry => 'Retry download';
+
+  @override
+  String get downloadsTitle => 'Downloads';
+
+  @override
+  String get downloadsEmptyTitle => 'No downloads yet';
+
+  @override
+  String get downloadsEmptyMessage => 'Choose Download from a track\'s menu to keep it here for offline playback.';
+
+  @override
+  String downloadsTotalSize(String size) {
+    return 'Total: $size';
+  }
+
+  @override
+  String get toastDownloadRemoved => 'Download removed';
+
 }

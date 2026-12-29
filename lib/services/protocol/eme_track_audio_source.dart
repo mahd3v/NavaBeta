@@ -17,6 +17,7 @@ import '../network/http2_client.dart';
 import '../playback/playback_start_trace.dart';
 import 'audio_cache_store.dart';
 import 'http_range_audio.dart';
+import 'pinned_audio.dart';
 import 'storage_resolver.dart';
 import 'track_audio_loader.dart';
 import 'track_metadata.dart';
@@ -66,12 +67,10 @@ class EmeTrackAudioSource
   int _prefetchGeneration = 0;
 
   bool isCacheFileInUse(String path) {
-    var audio = path;
-    for (final suffix in const ['.done', '.part', _manifestSuffix]) {
-      if (path.endsWith(suffix)) {
-        audio = path.substring(0, path.length - suffix.length);
-      }
-    }
+    final audio = PinnedAudio.audioPathFor(path);
+    // Downloaded (pinned) files are user data: cache clearing, eviction and
+    // cache-directory migration must all leave them alone.
+    if (PinnedAudio.isPinnedPath(path)) return true;
     final current = playingPath?.call();
     _recentPaths.removeWhere((_, until) => until.isBefore(DateTime.now()));
     return (current != null && p.equals(audio, current)) ||
@@ -325,6 +324,76 @@ class EmeTrackAudioSource
     }
   }
 
+  /// The downloaded (pinned) audio for [trackId], ready to play from disk,
+  /// or null when the track was not downloaded (or its manifest is gone, in
+  /// which case the normal network path rebuilds everything).
+  Future<LoadedAudio?> _downloadedAudio(
+    String trackId,
+    void Function(double progress)? progress,
+  ) async {
+    final plain = PinnedAudio.findIn(
+      Directory(
+        '$cacheDirectory${Platform.pathSeparator}playplay_audio',
+      ),
+      trackId,
+    );
+    if (plain != null) {
+      progress?.call(1);
+      _recentPaths[plain.audioPath] = DateTime.now().add(
+        const Duration(minutes: 2),
+      );
+      return LoadedAudio(
+        playbackInfo: AudioPlaybackInfo(
+          bitrate: plain.bitrate,
+          format: AudioFileFormat.oggVorbis160,
+        ),
+        file: plain.audioFile,
+        source: TrackAudioFile(
+          fileId: _hexToBytes(plain.fileIdHex),
+          format: AudioFileFormat.oggVorbis160,
+        ),
+        durationMs: plain.durationMs,
+        trackId: trackId,
+      );
+    }
+    final pinned = PinnedAudio.findIn(_dir, trackId);
+    if (pinned == null) return null;
+    final m3u8 = await _cachedManifest(pinned.audioFile);
+    if (m3u8 == null) return null;
+    // The modified time records the last play, as on a cache hit.
+    final now = DateTime.now();
+    for (final file in [
+      pinned.audioFile,
+      File('${pinned.audioPath}.done'),
+      _manifestFile(pinned.audioFile),
+    ]) {
+      try {
+        await file.setLastModified(now);
+      } catch (_) {}
+    }
+    _recentPaths[pinned.audioPath] = now.add(const Duration(minutes: 2));
+    progress?.call(1);
+    debugPrint('[eme-src] downloaded track from disk $trackId');
+    return LoadedAudio(
+      playbackInfo: AudioPlaybackInfo(
+        bitrate: pinned.bitrate,
+        format: pinned.format,
+      ),
+      file: pinned.audioFile,
+      source: TrackAudioFile(
+        fileId: _hexToBytes(pinned.fileIdHex),
+        format: AudioFileFormat.aac48,
+      ),
+      durationMs: pinned.durationMs,
+      trackId: trackId,
+      emeContent: EmeTrackContent(
+        m4aPath: pinned.audioPath,
+        m3u8: m3u8,
+        fileIdHex: pinned.fileIdHex,
+      ),
+    );
+  }
+
   Future<LoadedAudio> _load(
     SpotifyId id,
     void Function(double progress)? progress, {
@@ -333,6 +402,16 @@ class EmeTrackAudioSource
   }) async {
     final trackId = id.toBase62();
     debugPrint('[eme-src] 开始加载 $trackId');
+    // Downloaded tracks start from disk alone: no track-playback request,
+    // no manifest request. The Widevine license is still requested by the
+    // player when playback starts (there is no persistent offline license),
+    // so starting a downloaded track can still need a brief connection;
+    // everything else about it works offline. A plain downloaded file
+    // (PlayPlay Ogg) needs no license at all, so it wins when both exist.
+    if (!episode) {
+      final downloaded = await _downloadedAudio(trackId, progress);
+      if (downloaded != null) return downloaded;
+    }
     // 1) track-playback for the MP4 file list
     progress?.call(0.05);
     final TrackPlaybackMedia media;
@@ -689,7 +768,11 @@ class EmeTrackAudioSource
     try {
       var total = 0;
       await for (final e in _dir.list(followLinks: false)) {
-        if (e is File) total += await e.length();
+        // Downloads are not cache: they neither count towards the cache
+        // size nor get evicted to satisfy its limit.
+        if (e is File && !PinnedAudio.isPinnedPath(e.path)) {
+          total += await e.length();
+        }
       }
       return total;
     } catch (_) {
@@ -736,6 +819,7 @@ class EmeTrackAudioSource
               if (!await _dir.exists()) return;
               await for (final entry in _dir.list(followLinks: false)) {
                 if (entry is! File) continue;
+                if (PinnedAudio.isPinnedPath(entry.path)) continue;
                 try {
                   final stat = await entry.stat();
                   total += stat.size;

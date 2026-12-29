@@ -1557,5 +1557,16 @@
   "ohosStandLyricsSubtitle": "再生中にスマートフォンを立てかけるとスーパー歌詞が開き、手に取ると閉じます",
   "ohosContinuation": "別のデバイスで続きを聴く",
   "ohosContinuationSubtitle": "同じ HUAWEI ID のタブレット、パソコン、スマートフォンで、続きから再生します",
-  "ohosContinued": "「{track}」の続きを再生"
+  "ohosContinued": "「{track}」の続きを再生",
+  "downloadTrack": "ダウンロード",
+  "downloadDownloading": "ダウンロード中… {percent}%",
+  "downloadDownloaded": "ダウンロード済み",
+  "downloadRemove": "ダウンロードを削除",
+  "downloadFailed": "ダウンロードに失敗しました",
+  "downloadRetry": "ダウンロードを再試行",
+  "downloadsTitle": "ダウンロード",
+  "downloadsEmptyTitle": "ダウンロードはまだありません",
+  "downloadsEmptyMessage": "曲のメニューから「ダウンロード」を選ぶと、ここでオフライン再生できます。",
+  "downloadsTotalSize": "合計: {size}",
+  "toastDownloadRemoved": "ダウンロードを削除しました"
 }

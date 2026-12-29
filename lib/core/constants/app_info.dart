@@ -8,13 +8,13 @@ class AppInfo {
 
   static const String name = 'نوا بتا';
   static const String version = '2.0.0';
-  static const int build = 1;
+  static const int build = 2;
   static const String _buildReleaseTag = String.fromEnvironment(
     'FLUTIFY_RELEASE_TAG',
-    defaultValue: 'v2.0.0-beta.1',
+    defaultValue: 'v2.0.0-beta.2',
   );
   static const String releaseTag = _buildReleaseTag == ''
-      ? 'v2.0.0-beta.1'
+      ? 'v2.0.0-beta.2'
       : _buildReleaseTag;
 
   /// "0.0.18 (18)"

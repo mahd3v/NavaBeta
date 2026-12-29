@@ -1841,5 +1841,16 @@
   "ohosStandLyricsSubtitle": "播放時把手機立在桌上，自動開啟超級歌詞，拿起來就關閉",
   "ohosContinuation": "換裝置接著聽",
   "ohosContinuationSubtitle": "在同一華為帳戶的平板、電腦或手機上，從目前位置接著放",
-  "ohosContinued": "接著播放「{track}」"
+  "ohosContinued": "接著播放「{track}」",
+  "downloadTrack": "下載",
+  "downloadDownloading": "正在下載… {percent}%",
+  "downloadDownloaded": "已下載",
+  "downloadRemove": "刪除下載",
+  "downloadFailed": "下載失敗",
+  "downloadRetry": "重新下載",
+  "downloadsTitle": "已下載",
+  "downloadsEmptyTitle": "還沒有下載的歌曲",
+  "downloadsEmptyMessage": "在任意歌曲的選單中選擇「下載」，即可在此離線播放。",
+  "downloadsTotalSize": "總大小：{size}",
+  "toastDownloadRemoved": "已刪除下載"
 }

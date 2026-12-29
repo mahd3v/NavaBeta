@@ -6496,6 +6496,72 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'接着播放「{track}」'**
   String ohosContinued(String track);
+
+  /// Offline downloads
+  ///
+  /// In zh, this message translates to:
+  /// **'下载'**
+  String get downloadTrack;
+
+  /// Offline download progress in the track menu
+  ///
+  /// In zh, this message translates to:
+  /// **'正在下载… {percent}%'**
+  String downloadDownloading(int percent);
+
+  /// Offline downloads
+  ///
+  /// In zh, this message translates to:
+  /// **'已下载'**
+  String get downloadDownloaded;
+
+  /// Offline downloads
+  ///
+  /// In zh, this message translates to:
+  /// **'删除下载'**
+  String get downloadRemove;
+
+  /// Offline downloads
+  ///
+  /// In zh, this message translates to:
+  /// **'下载失败'**
+  String get downloadFailed;
+
+  /// Offline downloads
+  ///
+  /// In zh, this message translates to:
+  /// **'重新下载'**
+  String get downloadRetry;
+
+  /// Offline downloads
+  ///
+  /// In zh, this message translates to:
+  /// **'已下载'**
+  String get downloadsTitle;
+
+  /// Offline downloads
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有下载的歌曲'**
+  String get downloadsEmptyTitle;
+
+  /// Offline downloads
+  ///
+  /// In zh, this message translates to:
+  /// **'在任意歌曲的菜单中选择「下载」，即可在此离线播放。'**
+  String get downloadsEmptyMessage;
+
+  /// Total size of downloaded tracks in the library
+  ///
+  /// In zh, this message translates to:
+  /// **'总大小：{size}'**
+  String downloadsTotalSize(String size);
+
+  /// Offline downloads
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除下载'**
+  String get toastDownloadRemoved;
 }
 
 class _AppLocalizationsDelegate

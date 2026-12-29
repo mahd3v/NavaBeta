@@ -1557,5 +1557,16 @@
   "ohosStandLyricsSubtitle": "Stand the phone up while music plays to open super lyrics; pick it up to close them",
   "ohosContinuation": "Continue on another device",
   "ohosContinuationSubtitle": "Pick up from the same position on a tablet, computer or phone with the same Huawei account",
-  "ohosContinued": "Continuing “{track}”"
+  "ohosContinued": "Continuing “{track}”",
+  "downloadTrack": "Download",
+  "downloadDownloading": "Downloading… {percent}%",
+  "downloadDownloaded": "Downloaded",
+  "downloadRemove": "Remove download",
+  "downloadFailed": "Download failed",
+  "downloadRetry": "Retry download",
+  "downloadsTitle": "Downloads",
+  "downloadsEmptyTitle": "No downloads yet",
+  "downloadsEmptyMessage": "Choose Download from a track's menu to keep it here for offline playback.",
+  "downloadsTotalSize": "Total: {size}",
+  "toastDownloadRemoved": "Download removed"
 }

@@ -1568,5 +1568,16 @@
   "ohosStandLyricsSubtitle": "هنگام پخش موسیقی گوشی را سرپا بگذارید تا متن تمام‌صفحه باز شود؛ برش دارید تا بسته شود",
   "ohosContinuation": "ادامه روی دستگاهی دیگر",
   "ohosContinuationSubtitle": "از همان موقعیت روی تبلت، رایانه یا تلفن با همان حساب Huawei ادامه دهید",
-  "ohosContinued": "ادامهٔ «{track}»"
+  "ohosContinued": "ادامهٔ «{track}»",
+  "downloadTrack": "دانلود",
+  "downloadDownloading": "در حال دانلود… {percent}٪",
+  "downloadDownloaded": "دانلود شده",
+  "downloadRemove": "حذف دانلود",
+  "downloadFailed": "دانلود ناموفق بود",
+  "downloadRetry": "تلاش دوباره برای دانلود",
+  "downloadsTitle": "دانلودشده‌ها",
+  "downloadsEmptyTitle": "هنوز آهنگی دانلود نشده",
+  "downloadsEmptyMessage": "از منوی هر آهنگ «دانلود» را بزنید تا برای پخش آفلاین اینجا نگه داشته شود.",
+  "downloadsTotalSize": "حجم کل: {size}",
+  "toastDownloadRemoved": "دانلود حذف شد"
 }

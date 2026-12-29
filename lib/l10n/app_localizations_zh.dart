@@ -3530,6 +3530,44 @@ class AppLocalizationsZh extends AppLocalizations {
   String ohosContinued(String track) {
     return '接着播放「$track」';
   }
+
+  @override
+  String get downloadTrack => '下载';
+
+  @override
+  String downloadDownloading(int percent) {
+    return '正在下载… $percent%';
+  }
+
+  @override
+  String get downloadDownloaded => '已下载';
+
+  @override
+  String get downloadRemove => '删除下载';
+
+  @override
+  String get downloadFailed => '下载失败';
+
+  @override
+  String get downloadRetry => '重新下载';
+
+  @override
+  String get downloadsTitle => '已下载';
+
+  @override
+  String get downloadsEmptyTitle => '还没有下载的歌曲';
+
+  @override
+  String get downloadsEmptyMessage => '在任意歌曲的菜单中选择「下载」，即可在此离线播放。';
+
+  @override
+  String downloadsTotalSize(String size) {
+    return '总大小：$size';
+  }
+
+  @override
+  String get toastDownloadRemoved => '已删除下载';
+
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -7060,4 +7098,42 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String ohosContinued(String track) {
     return '接著播放「$track」';
   }
+
+  @override
+  String get downloadTrack => '下載';
+
+  @override
+  String downloadDownloading(int percent) {
+    return '正在下載… $percent%';
+  }
+
+  @override
+  String get downloadDownloaded => '已下載';
+
+  @override
+  String get downloadRemove => '刪除下載';
+
+  @override
+  String get downloadFailed => '下載失敗';
+
+  @override
+  String get downloadRetry => '重新下載';
+
+  @override
+  String get downloadsTitle => '已下載';
+
+  @override
+  String get downloadsEmptyTitle => '還沒有下載的歌曲';
+
+  @override
+  String get downloadsEmptyMessage => '在任意歌曲的選單中選擇「下載」，即可在此離線播放。';
+
+  @override
+  String downloadsTotalSize(String size) {
+    return '總大小：$size';
+  }
+
+  @override
+  String get toastDownloadRemoved => '已刪除下載';
+
 }

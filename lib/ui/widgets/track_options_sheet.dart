@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -9,6 +11,7 @@ import '../../models/track.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/playback_provider.dart';
 import '../../providers/sleep_timer_provider.dart';
+import '../../services/downloads/track_download_service.dart';
 import '../navigation/app_routes.dart';
 import 'app_modal.dart';
 import 'cover_image.dart';
@@ -57,6 +60,8 @@ class TrackOptionsSheet extends StatelessWidget {
     );
     final album = track.album;
     final showNavigation = !TrackMenuScope.hidesNavigation(hostContext);
+    final downloads = context.watch<TrackDownloadService?>();
+    final downloadState = downloads?.stateOf(track.id);
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -114,6 +119,49 @@ class TrackOptionsSheet extends StatelessWidget {
                 _toast(l10n.toastAddedToQueue, Icons.queue_music_rounded);
               },
             ),
+            if (downloads != null &&
+                downloads.isAvailable &&
+                track.id.isNotEmpty &&
+                !track.uri.startsWith('spotify:episode:'))
+              ListTile(
+                leading: Icon(
+                  switch (downloadState) {
+                    TrackDownloadState.downloaded =>
+                      Icons.download_done_rounded,
+                    TrackDownloadState.downloading =>
+                      Icons.downloading_rounded,
+                    _ => Icons.download_rounded,
+                  },
+                  color:
+                      downloadState == TrackDownloadState.downloaded ||
+                          downloadState == TrackDownloadState.downloading
+                      ? Theme.of(context).colorScheme.primary
+                      : null,
+                ),
+                title: Text(switch (downloadState) {
+                  TrackDownloadState.downloaded => l10n.downloadRemove,
+                  TrackDownloadState.downloading =>
+                    l10n.downloadDownloading(
+                      ((downloads.progressOf(track.id) ?? 0) * 100).round(),
+                    ),
+                  TrackDownloadState.error => l10n.downloadRetry,
+                  _ => l10n.downloadTrack,
+                }),
+                subtitle: downloadState == TrackDownloadState.downloaded
+                    ? Text(l10n.downloadDownloaded)
+                    : null,
+                onTap: () {
+                  if (downloadState == TrackDownloadState.downloading) {
+                    return;
+                  }
+                  if (downloadState == TrackDownloadState.downloaded) {
+                    Navigator.pop(context);
+                  }
+                  // Starting a download keeps the sheet open so its
+                  // progress stays visible; the toast uses the host page.
+                  unawaited(TrackMenu.toggleDownload(hostContext, track));
+                },
+              ),
             if (context.read<SleepTimerProvider?>() != null)
               ListTile(
                 leading: const Icon(Icons.bedtime_outlined),

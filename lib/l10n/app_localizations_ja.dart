@@ -3583,4 +3583,42 @@ class AppLocalizationsJa extends AppLocalizations {
   String ohosContinued(String track) {
     return '「$track」の続きを再生';
   }
+
+  @override
+  String get downloadTrack => 'ダウンロード';
+
+  @override
+  String downloadDownloading(int percent) {
+    return 'ダウンロード中… $percent%';
+  }
+
+  @override
+  String get downloadDownloaded => 'ダウンロード済み';
+
+  @override
+  String get downloadRemove => 'ダウンロードを削除';
+
+  @override
+  String get downloadFailed => 'ダウンロードに失敗しました';
+
+  @override
+  String get downloadRetry => 'ダウンロードを再試行';
+
+  @override
+  String get downloadsTitle => 'ダウンロード';
+
+  @override
+  String get downloadsEmptyTitle => 'ダウンロードはまだありません';
+
+  @override
+  String get downloadsEmptyMessage => '曲のメニューから「ダウンロード」を選ぶと、ここでオフライン再生できます。';
+
+  @override
+  String downloadsTotalSize(String size) {
+    return '合計: $size';
+  }
+
+  @override
+  String get toastDownloadRemoved => 'ダウンロードを削除しました';
+
 }

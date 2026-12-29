@@ -14,6 +14,7 @@ import '../screens/detail/artist_detail_screen.dart';
 import '../screens/detail/playlist_detail_screen.dart';
 import '../screens/detail/podcast_detail_screen.dart';
 import '../screens/home/home_section_screen.dart';
+import '../screens/library/downloads_screen.dart';
 import '../screens/search/category_screen.dart';
 import '../screens/watchfeed/desktop/desktop_watch_feed.dart';
 import '../screens/watchfeed/watch_feed_screen.dart';
@@ -55,6 +56,10 @@ class AppRoutes {
     context,
     PlaylistDetailScreen(playlist: playlist, radioSeedName: radioSeedName),
   );
+
+  /// The downloads section: its own page, separate from the library list.
+  static void openDownloads(BuildContext context) =>
+      _push(context, const DownloadsScreen());
 
   /// Album page; when [focusTrack] is non-empty, scrolls to that track on
   /// entry and briefly highlights it.

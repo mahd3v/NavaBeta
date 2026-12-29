@@ -9,6 +9,7 @@ import '../../models/track.dart';
 import '../../providers/library_provider.dart';
 import '../../providers/playback_provider.dart';
 import '../../providers/sleep_timer_provider.dart';
+import '../../services/downloads/track_download_service.dart';
 import '../../theme/flutify_tokens.dart';
 import '../navigation/app_routes.dart';
 import '../shell/shell_breakpoints.dart';
@@ -34,6 +35,7 @@ enum TrackAction {
     'Alt+Shift+B',
   ),
   queue(SingleActivator(LogicalKeyboardKey.keyQ), 'Q'),
+  download(null, null),
   sleepTimer(null, null),
   artist(SingleActivator(LogicalKeyboardKey.keyA, alt: true), 'Alt+A'),
   album(SingleActivator(LogicalKeyboardKey.keyA), 'A'),
@@ -121,6 +123,10 @@ class TrackMenu {
           !TrackMenuScope.hidesNavigation(context),
     TrackAction.share => ShareTarget.track(track).isShareable,
     TrackAction.sleepTimer => context.read<SleepTimerProvider?>() != null,
+    TrackAction.download =>
+      (context.read<TrackDownloadService?>()?.isAvailable ?? false) &&
+          track.id.isNotEmpty &&
+          !track.uri.startsWith('spotify:episode:'),
     _ => true,
   };
 
@@ -170,6 +176,13 @@ class TrackMenu {
         color: liked ? primary : null,
       ),
       item(TrackAction.queue, Icons.queue_music_rounded, l10n.trackAddToQueue),
+      if (has(TrackAction.download))
+        item(
+          TrackAction.download,
+          _downloadIcon(context, track),
+          _downloadLabel(context, track),
+          color: _downloadActive(context, track) ? primary : null,
+        ),
       if (has(TrackAction.sleepTimer))
         item(
           TrackAction.sleepTimer,
@@ -302,6 +315,13 @@ class TrackMenu {
         l10n.trackAddToQueue,
         subtitle: track.name,
       ),
+      if (has(TrackAction.download))
+        MobileMenu.item(
+          TrackAction.download,
+          _downloadIcon(context, track),
+          _downloadLabel(context, track),
+          iconColor: _downloadActive(context, track) ? primary : null,
+        ),
       MobileMenu.item(
         TrackAction.radio,
         Icons.sensors_rounded,
@@ -424,6 +444,13 @@ class TrackMenu {
           l10n.trackAddToQueue,
           subtitle: track.name,
         ),
+        if (has(TrackAction.download))
+          MobileMenu.item(
+            TrackAction.download,
+            _downloadIcon(context, track),
+            _downloadLabel(context, track),
+            iconColor: _downloadActive(context, track) ? primary : null,
+          ),
         MobileMenu.item(
           TrackAction.radio,
           Icons.sensors_rounded,
@@ -550,6 +577,8 @@ class TrackMenu {
       case TrackAction.queue:
         context.read<PlaybackProvider>().addToQueue(track);
         _toast(context, l10n.toastAddedToQueue, Icons.queue_music_rounded);
+      case TrackAction.download:
+        await toggleDownload(context, track);
       case TrackAction.sleepTimer:
         await SleepTimerMenu.show(context, position: anchor);
       case TrackAction.album:
@@ -564,6 +593,84 @@ class TrackMenu {
         await TrackCreditsView.show(context, track);
       case TrackAction.share:
         await ShareSheet.show(context, ShareTarget.track(track));
+    }
+  }
+
+  /// Download state presentation shared by every menu variant.
+  static TrackDownloadState _downloadState(
+    BuildContext context,
+    SpotifyTrack track,
+  ) =>
+      context.read<TrackDownloadService?>()?.stateOf(track.id) ??
+      TrackDownloadState.none;
+
+  static bool _downloadActive(BuildContext context, SpotifyTrack track) =>
+      switch (_downloadState(context, track)) {
+        TrackDownloadState.downloaded ||
+        TrackDownloadState.downloading => true,
+        _ => false,
+      };
+
+  static IconData _downloadIcon(BuildContext context, SpotifyTrack track) =>
+      switch (_downloadState(context, track)) {
+        TrackDownloadState.downloaded => Icons.download_done_rounded,
+        TrackDownloadState.downloading => Icons.downloading_rounded,
+        _ => Icons.download_rounded,
+      };
+
+  static String _downloadLabel(BuildContext context, SpotifyTrack track) {
+    final l10n = context.l10n;
+    final service = context.read<TrackDownloadService?>();
+    return switch (service?.stateOf(track.id) ?? TrackDownloadState.none) {
+      TrackDownloadState.downloaded => l10n.downloadRemove,
+      TrackDownloadState.downloading => l10n.downloadDownloading(
+        ((service?.progressOf(track.id) ?? 0) * 100).round(),
+      ),
+      TrackDownloadState.error => l10n.downloadRetry,
+      TrackDownloadState.none => l10n.downloadTrack,
+    };
+  }
+
+  /// Starts (or removes) the offline download of [track] and reports the
+  /// result with a toast. While a download is running this does nothing:
+  /// the menu label already shows its progress.
+  static Future<void> toggleDownload(
+    BuildContext context,
+    SpotifyTrack track,
+  ) async {
+    final service = context.read<TrackDownloadService?>();
+    if (service == null || !service.isAvailable) return;
+    final l10n = context.l10n;
+    switch (service.stateOf(track.id)) {
+      case TrackDownloadState.downloading:
+        return;
+      case TrackDownloadState.downloaded:
+        await service.remove(track.id);
+        if (context.mounted) {
+          _toast(
+            context,
+            l10n.toastDownloadRemoved,
+            Icons.delete_outline_rounded,
+          );
+        }
+      case TrackDownloadState.none:
+      case TrackDownloadState.error:
+        final ok = await service.download(track);
+        if (!context.mounted) return;
+        if (ok) {
+          _toast(
+            context,
+            l10n.downloadDownloaded,
+            Icons.download_done_rounded,
+          );
+        } else {
+          AppToast.show(
+            context,
+            l10n.downloadFailed,
+            icon: Icons.error_outline_rounded,
+            tone: ToastTone.error,
+          );
+        }
     }
   }
 

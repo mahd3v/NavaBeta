@@ -14,6 +14,7 @@ import '../network/http2_client.dart';
 import '../playplay/playplay_native_ffi.dart';
 import 'audio_cache_store.dart';
 import 'eme_track_audio_source.dart';
+import 'pinned_audio.dart';
 import 'track_audio_loader.dart';
 import 'track_metadata.dart';
 
@@ -84,7 +85,9 @@ class PlayPlayTrackAudioSource
       File('${_dir.path}${Platform.pathSeparator}$fileIdHex.ogg');
 
   bool isCacheFileInUse(String path) =>
-      _loadingPaths.contains(path) || fallback.isCacheFileInUse(path);
+      PinnedAudio.isPinnedPath(path) ||
+      _loadingPaths.contains(PinnedAudio.audioPathFor(path)) ||
+      fallback.isCacheFileInUse(path);
 
   @override
   int get maxCacheBytes => _maxCacheBytes;
@@ -100,7 +103,10 @@ class PlayPlayTrackAudioSource
     var total = await fallback.sizeBytes();
     if (_dir.existsSync()) {
       await for (final e in _dir.list(followLinks: false)) {
-        if (e is File) total += await e.length();
+        // Downloads are not cache (see EmeTrackAudioSource.sizeBytes).
+        if (e is File && !PinnedAudio.isPinnedPath(e.path)) {
+          total += await e.length();
+        }
       }
     }
     return total;
@@ -111,7 +117,9 @@ class PlayPlayTrackAudioSource
     var freed = await fallback.clear();
     if (_dir.existsSync()) {
       await for (final e in _dir.list(followLinks: false)) {
-        if (e is File && !_loadingPaths.contains(e.path)) {
+        if (e is File &&
+            !_loadingPaths.contains(e.path) &&
+            !PinnedAudio.isPinnedPath(e.path)) {
           try {
             final len = await e.length();
             await e.delete();
@@ -129,7 +137,9 @@ class PlayPlayTrackAudioSource
     final files = <File>[];
     var total = 0;
     await for (final e in _dir.list(followLinks: false)) {
-      if (e is File && !_loadingPaths.contains(e.path)) {
+      if (e is File &&
+          !_loadingPaths.contains(e.path) &&
+          !PinnedAudio.isPinnedPath(e.path)) {
         files.add(e);
         total += await e.length();
       }
@@ -173,11 +183,20 @@ class PlayPlayTrackAudioSource
     Future<LoadedAudio> Function() viaFallback,
     void Function(double progress)? progress,
   ) async {
-    if (!_desktopApiEnabled || kIsWeb) return viaFallback();
     final isEpisode =
         trackIdOrUri.startsWith('spotify:episode:') ||
         trackIdOrUri.contains('/episode/');
     if (isEpisode) return viaFallback();
+    // A downloaded plain file plays from disk alone: no tokens, no metadata
+    // request, no license. This also covers downloads made while the
+    // desktop API was on and played after it was turned off. (Downloaded
+    // EME files are picked up by the fallback the same way.)
+    final downloaded = _downloadedAudio(trackIdOrUri);
+    if (downloaded != null) {
+      progress?.call(1);
+      return downloaded;
+    }
+    if (!_desktopApiEnabled || kIsWeb) return viaFallback();
     if (!desktopAuth.hasDesktopCredentials &&
         !await desktopAuth.tryImportLocalDbrts()) {
       return viaFallback();
@@ -198,6 +217,33 @@ class PlayPlayTrackAudioSource
       );
       return viaFallback();
     }
+  }
+
+  /// The downloaded (pinned) plain file for a track, or null.
+  LoadedAudio? _downloadedAudio(String trackIdOrUri) {
+    final String trackId;
+    try {
+      trackId = SpotifyId.fromUri(trackIdOrUri).toBase62();
+    } catch (_) {
+      return null;
+    }
+    final pinned = PinnedAudio.findIn(_dir, trackId);
+    if (pinned == null) return null;
+    final audio = _buildLoadedAudio(
+      trackId,
+      pinned.fileIdHex,
+      pinned.audioFile,
+    );
+    return LoadedAudio(
+      playbackInfo: AudioPlaybackInfo(
+        bitrate: pinned.bitrate ?? audio.playbackInfo.bitrate,
+        format: audio.playbackInfo.format,
+      ),
+      file: audio.file,
+      source: audio.source,
+      durationMs: pinned.durationMs,
+      trackId: trackId,
+    );
   }
 
   bool get _desktopApiEnabled => useDesktopApi?.call() ?? false;

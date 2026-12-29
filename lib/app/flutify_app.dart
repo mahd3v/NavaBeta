@@ -22,6 +22,7 @@ import '../services/auth/spotify_auth_service.dart';
 import '../services/auth/web_token_service.dart';
 import '../services/backup/playlist_backup_service.dart';
 import '../services/cache/cache_location.dart';
+import '../services/downloads/track_download_service.dart';
 import '../services/eme/eme_player.dart';
 import '../services/lyric_bridge/lyric_metadata_controls.dart';
 import '../services/lyrics/amll_ttml_source.dart';
@@ -87,6 +88,10 @@ class FlutifyApp extends StatelessWidget {
   /// Source of full-track audio (protocol pipeline). When null, no track can
   /// play and playback reports "please sign in first".
   final TrackAudioSource? trackAudioLoader;
+
+  /// Offline downloads. When null, download actions and the downloads
+  /// library section are hidden (tests, self-test mode).
+  final TrackDownloadService? downloadService;
 
   /// Storage for the last playback session. When null, nothing is restored or
   /// saved.
@@ -171,6 +176,7 @@ class FlutifyApp extends StatelessWidget {
     this.webTokenService,
     this.playPlayDesktopAuth,
     this.trackAudioLoader,
+    this.downloadService,
     this.playbackSessionStore,
     this.mediaControls,
     this.networkProxy,
@@ -259,6 +265,9 @@ class FlutifyApp extends StatelessWidget {
           value: trackAudioLoader is AudioCacheStore
               ? trackAudioLoader as AudioCacheStore
               : null,
+        ),
+        ListenableProvider<TrackDownloadService?>.value(
+          value: downloadService,
         ),
         ChangeNotifierProvider(
           lazy: false,
