@@ -1,0 +1,92 @@
+name: Nava Beta Android
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  FLUTTER_VERSION: '3.44.0'
+  RELEASE_TAG: v2.0.0-beta.1
+
+jobs:
+  android:
+    name: Android APK (beta)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: android-rust
+          workspaces: |
+            rust/flutify_core -> build/rust_lib_flutify/build
+      - name: Fetch binary assets (Vazirmatn, icons, previews)
+        run: |
+          pip install --quiet pillow
+          python3 tool/fetch_nava_assets.py
+      - run: flutter pub get
+      - name: Analyze
+        run: flutter analyze lib
+      - name: Test
+        run: flutter test test/app_locale_test.dart test/core/app_info_test.dart test/updates/update_service_test.dart
+      - name: Patch flutter_inappwebview_android for AGP 9
+        run: |
+          root=$(grep -o '"rootUri": *"file://[^"]*flutter_inappwebview_android-[^"]*"' .dart_tool/package_config.json | sed -E 's/.*"file:\/\/([^"]*)"/\1/')
+          sed -i "s/proguard-android.txt/proguard-android-optimize.txt/g" "$root/android/build.gradle"
+      - name: Restore beta signing key
+        env:
+          # Fixed beta keystore (same precedent as Frame's in-repo keystore)
+          # so beta updates install over each other. Move to Actions
+          # secrets before any stable release.
+          ANDROID_KEYSTORE_BASE64: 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
+        run: |
+          umask 077
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/nava-beta.jks"
+          {
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/nava-beta.jks"
+            echo "ANDROID_KEYSTORE_PASSWORD=nava-beta-2026"
+            echo "ANDROID_KEY_ALIAS=nava-beta"
+            echo "ANDROID_KEY_PASSWORD=nava-beta-2026"
+          } >> "$GITHUB_ENV"
+      - name: Build APK
+        run: |
+          flutter build apk --release --split-per-abi --build-name=2.0.0-beta.1 --build-number=1 --dart-define=FLUTIFY_RELEASE_TAG="$RELEASE_TAG"
+          flutter build apk --release --build-name=2.0.0-beta.1 --build-number=1 --dart-define=FLUTIFY_RELEASE_TAG="$RELEASE_TAG"
+          cd build/app/outputs/flutter-apk
+          mv app-arm64-v8a-release.apk "NavaBeta-$RELEASE_TAG-android-arm64-v8a.apk"
+          mv app-release.apk "NavaBeta-$RELEASE_TAG-android-universal.apk"
+          sha256sum NavaBeta-*.apk > SHA256SUMS.txt
+          ls -la
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nava-beta-android
+          path: build/app/outputs/flutter-apk/NavaBeta-*
+      - name: Publish prerelease
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: Nava Beta ${{ env.RELEASE_TAG }}
+          prerelease: true
+          body: |
+            نوا بتا 2.0.0-beta.1
+            - رابط فارسی و راست‌چین با فونت وزیرمتن
+            - پخش کامل آهنگ و میکس‌های روزانه با حساب اسپاتیفای (اکانت دوم پیشنهاد می‌شود)
+            - در ایران به VPN نیاز دارد
+            بر پایه Flutify (MIT) — مجوز و کپی‌رایت در LICENSE حفظ شده است.
+          files: |
+            build/app/outputs/flutter-apk/NavaBeta-*.apk
+            build/app/outputs/flutter-apk/SHA256SUMS.txt
