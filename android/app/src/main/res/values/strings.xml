@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">نوا بتا</string>
+    <string name="widget_name_now_playing">نوا بتا - در حال پخش</string>
+    <string name="widget_desc_now_playing">نوار باریک با آهنگ فعلی و کنترل پخش</string>
+    <string name="widget_name_album_card">نوا بتا - کارت آلبوم</string>
+    <string name="widget_desc_album_card">کاور بزرگ با رنگ برگرفته از کاور</string>
+    <string name="widget_name_cover">نوا بتا - کاور مربعی</string>
+    <string name="widget_desc_cover">کاور تمام‌عرض با دکمه پخش</string>
+    <string name="widget_name_up_next">نوا بتا - بعدی‌ها</string>
+    <string name="widget_desc_up_next">آهنگ فعلی و آهنگ‌های بعدی صف</string>
+    <string name="widget_cd_play_pause">پخش یا توقف</string>
+    <string name="widget_cd_previous">آهنگ قبلی</string>
+    <string name="widget_cd_next">آهنگ بعدی</string>
+    <string name="widget_cd_open_app">باز کردن نوا بتا</string>
+    <string name="widget_empty_hint">در حال پخش نیست</string>
+    <string name="widget_playing_from">از %1$s</string>
+    <string name="widget_up_next">بعدی</string>
+    <string name="widget_queue_empty">صف خالی است</string>
+    <string name="widget_preview_context">رانندگی شبانه</string>
+</resources>
