@@ -48,6 +48,8 @@ void main() {
       taskbarLyricsOffset: -12,
       librarySort: LibrarySort.alphabetical,
       playlistTrackSorts: {'p1': 'title', 'p2': 'addedAt:desc'},
+      playbackQuality: AudioQuality.standard,
+      downloadQuality: AudioQuality.high,
     );
     expect(AppPreferences.decode(prefs.encode()), prefs);
   });
@@ -145,6 +147,19 @@ void main() {
       );
     },
   );
+
+  test('audio quality: high by default, bad values fall back to high', () {
+    expect(AppPreferences.defaults.playbackQuality, AudioQuality.high);
+    expect(AppPreferences.defaults.downloadQuality, AudioQuality.high);
+    expect(AudioQuality.high.bitrate, 256000);
+    expect(AudioQuality.standard.bitrate, 128000);
+    final prefs = AppPreferences.fromJson({
+      'playbackQuality': 'standard',
+      'downloadQuality': 'lossless',
+    });
+    expect(prefs.playbackQuality, AudioQuality.standard);
+    expect(prefs.downloadQuality, AudioQuality.high);
+  });
 
   test('proxy fields: unknown mode falls back to system, bad port to 0', () {
     final prefs = AppPreferences.fromJson({

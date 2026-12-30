@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'audio_quality.dart';
 import 'lyrics_particles.dart';
 import 'lyrics_source.dart';
 import 'ohos_feature_settings.dart';
@@ -14,6 +15,7 @@ import 'super_screen_settings.dart';
 
 /// Network proxy: follow system / none (direct) / manual HTTP proxy (defined
 /// in `proxy_mode.dart`).
+export 'audio_quality.dart';
 export 'lyrics_particles.dart';
 export 'lyrics_source.dart';
 export 'ohos_feature_settings.dart';
@@ -279,6 +281,13 @@ class AppPreferences {
   /// playback path after explicit ban-risk confirmation in Settings.
   final bool useDesktopPlayPlayApi;
 
+  /// Quality tier for streaming playback (Settings "Playback quality").
+  final AudioQuality playbackQuality;
+
+  /// Quality tier for offline downloads (Settings "Download quality");
+  /// independent of [playbackQuality].
+  final AudioQuality downloadQuality;
+
   const AppPreferences({
     this.language = AppLanguage.fa,
     this.lyricsScale = 1.0,
@@ -341,6 +350,8 @@ class AppPreferences {
     this.platformFeatures = PlatformFeatures.defaults,
     this.ohosFeatures = OhosFeatureSettings.defaults,
     this.useDesktopPlayPlayApi = false,
+    this.playbackQuality = AudioQuality.high,
+    this.downloadQuality = AudioQuality.high,
   });
 
   static const AppPreferences defaults = AppPreferences();
@@ -425,6 +436,8 @@ class AppPreferences {
     PlatformFeatures? platformFeatures,
     OhosFeatureSettings? ohosFeatures,
     bool? useDesktopPlayPlayApi,
+    AudioQuality? playbackQuality,
+    AudioQuality? downloadQuality,
   }) {
     return AppPreferences(
       language: language ?? this.language,
@@ -519,6 +532,8 @@ class AppPreferences {
       ohosFeatures: ohosFeatures ?? this.ohosFeatures,
       useDesktopPlayPlayApi:
           useDesktopPlayPlayApi ?? this.useDesktopPlayPlayApi,
+      playbackQuality: playbackQuality ?? this.playbackQuality,
+      downloadQuality: downloadQuality ?? this.downloadQuality,
     );
   }
 
@@ -585,6 +600,8 @@ class AppPreferences {
     'platformFeatures': platformFeatures.toJson(),
     'ohosFeatures': ohosFeatures.toJson(),
     'useDesktopPlayPlayApi': useDesktopPlayPlayApi,
+    'playbackQuality': playbackQuality.name,
+    'downloadQuality': downloadQuality.name,
   };
 
   factory AppPreferences.fromJson(Map<String, dynamic> json) {
@@ -800,6 +817,16 @@ class AppPreferences {
         json['useDesktopPlayPlayApi'],
         d.useDesktopPlayPlayApi,
       ),
+      playbackQuality: pick(
+        AudioQuality.values,
+        json['playbackQuality'],
+        d.playbackQuality,
+      ),
+      downloadQuality: pick(
+        AudioQuality.values,
+        json['downloadQuality'],
+        d.downloadQuality,
+      ),
     );
   }
 
@@ -890,7 +917,9 @@ class AppPreferences {
       other.superScreen == superScreen &&
       other.platformFeatures == platformFeatures &&
       other.ohosFeatures == ohosFeatures &&
-      other.useDesktopPlayPlayApi == useDesktopPlayPlayApi;
+      other.useDesktopPlayPlayApi == useDesktopPlayPlayApi &&
+      other.playbackQuality == playbackQuality &&
+      other.downloadQuality == downloadQuality;
 
   @override
   int get hashCode => Object.hashAll([
@@ -957,5 +986,7 @@ class AppPreferences {
     platformFeatures,
     ohosFeatures,
     useDesktopPlayPlayApi,
+    playbackQuality,
+    downloadQuality,
   ]);
 }

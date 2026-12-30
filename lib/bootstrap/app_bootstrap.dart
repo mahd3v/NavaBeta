@@ -415,7 +415,15 @@ Future<Widget> initializeFlutifyApp(
     ],
   );
 
+  int playbackQualityBitrate() => AppPreferences.decode(
+    storageService.preferences.preferencesJson,
+  ).playbackQuality.bitrate;
+  int downloadQualityBitrate() => AppPreferences.decode(
+    storageService.preferences.preferencesJson,
+  ).downloadQuality.bitrate;
+
   final emeTrackSource = EmeTrackAudioSource(
+    playbackMaxBitrate: playbackQualityBitrate,
     setupTimeout: Platform.isIOS ? const Duration(seconds: 7) : null,
     client: SessionHttpClient(storageService.auth, appHttpClient()),
     cacheDirectory: supportDir.path,
@@ -452,6 +460,7 @@ Future<Widget> initializeFlutifyApp(
     fallback: emeTrackSource,
     cacheDirectory: supportDir.path,
     useDesktopApi: desktopApiEnabled,
+    playbackMaxBitrate: playbackQualityBitrate,
     cacheDirectoryProvider: () =>
         audioCacheLocation.rootFor(CacheCategory.audio),
     cacheLock: audioCacheLocation.lock,
@@ -476,6 +485,7 @@ Future<Widget> initializeFlutifyApp(
       '${supportDir.path}${Platform.pathSeparator}downloads.json',
     ),
     isFileInUse: trackAudioSource.isCacheFileInUse,
+    qualityBitrate: downloadQualityBitrate,
   );
   await downloadService.load();
   audioCacheLocation.artworkMaintenance = artworkCache.maintain;

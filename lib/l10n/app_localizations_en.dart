@@ -3805,7 +3805,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get downloadsEmptyTitle => 'No downloads yet';
 
   @override
-  String get downloadsEmptyMessage => 'Choose Download from a track\'s menu to keep it here for offline playback.';
+  String get downloadsEmptyMessage =>
+      'Choose Download from a track\'s menu to keep it here for offline playback.';
 
   @override
   String downloadsTotalSize(String size) {
@@ -3815,4 +3816,23 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get toastDownloadRemoved => 'Download removed';
 
+  @override
+  String get settingsPlaybackQuality => 'Playback quality';
+
+  @override
+  String get settingsPlaybackQualitySubtitle =>
+      'High is 256 kbps; if the account does not allow it, playback falls back to 128 kbps automatically';
+
+  @override
+  String get settingsDownloadQuality => 'Download quality';
+
+  @override
+  String get settingsDownloadQualitySubtitle =>
+      'Quality of songs downloaded for offline playback';
+
+  @override
+  String get settingsQualityHigh => 'High (256 kbps)';
+
+  @override
+  String get settingsQualityStandard => 'Standard (128 kbps)';
 }

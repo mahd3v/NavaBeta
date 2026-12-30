@@ -183,6 +183,7 @@ class MockTrackAudioSource implements TrackAudioSource, AudioCacheStore {
   Future<LoadedAudio> load(
     String trackIdOrUri, {
     void Function(double progress)? progress,
+    int? maxBitrate,
   }) async {
     progress?.call(1.0);
     final track = catalog.findTrackByIdOrUri(trackIdOrUri);

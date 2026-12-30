@@ -53,9 +53,7 @@ class DownloadsScreen extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                       child: Text(
                         '${l10n.songCount(tracks.length)} · '
-                        '${l10n.downloadsTotalSize(
-                          ByteSize.format(downloads!.totalSizeBytes),
-                        )}',
+                        '${l10n.downloadsTotalSize(ByteSize.format(downloads!.totalSizeBytes))}',
                         style: TextStyle(
                           color: colorScheme.onSurfaceVariant,
                           fontSize: 13,
@@ -90,6 +88,8 @@ class DownloadsScreen extends StatelessWidget {
                     subtitle: Text(
                       [
                         if (track.artistNames.isNotEmpty) track.artistNames,
+                        if ((track.bitrate ?? 0) > 0)
+                          '${(track.bitrate! / 1000).round()} kbps',
                         ByteSize.format(track.sizeBytes),
                       ].join(' · '),
                       style: TextStyle(

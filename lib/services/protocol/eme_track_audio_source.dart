@@ -46,7 +46,11 @@ class _StreamingDownloadHandle {
 /// Output (encrypted m4a + manifest) is cached in [cacheDirectory]/eme_audio
 /// and reused per file_id.
 class EmeTrackAudioSource
-    implements TrackAudioSource, WarmableAudioSource, AudioCacheStore {
+    implements
+        TrackAudioSource,
+        WarmableAudioSource,
+        AudioCacheStore,
+        QualityFallbackAudioSource {
   final Future<String> Function() accessToken;
   final Duration? setupTimeout;
   final Future<String> Function()? clientToken;
@@ -64,6 +68,7 @@ class EmeTrackAudioSource
   /// Keeps only the next track's resolved audio, so skipping doesn't request
   /// track-playback / HLS again.
   LoadedAudio? _prefetchedAudio;
+  int? _prefetchedCap;
   int _prefetchGeneration = 0;
 
   bool isCacheFileInUse(String path) {
@@ -90,7 +95,54 @@ class EmeTrackAudioSource
   /// step, so it's blocked up front before downloading.
   final bool Function()? webSessionReady;
 
+  /// Playback-quality setting (highest bitrate to select when streaming);
+  /// read on every load so a Settings change applies to the next track.
+  /// Null keeps the highest tier.
+  final int Function()? playbackMaxBitrate;
+
   int _maxCacheBytes = 512 * 1024 * 1024;
+
+  /// License cap for file selection: starts at the highest AAC tier
+  /// (256k); if the Widevine license is refused at that tier (free
+  /// account), [lowerQualityCap] drops it to the free tier (128k) until
+  /// the user changes the playback-quality setting.
+  int _licenseCap = TrackPlaybackMedia.maxBitrate;
+  int? _lastPlaybackCap;
+
+  /// Effective cap for one load: the requested tier (download quality for
+  /// [load], otherwise the playback-quality setting), never above what
+  /// the account's license has accepted this session.
+  int _effectiveCap(int? requested) {
+    final cap =
+        requested ??
+        playbackMaxBitrate?.call() ??
+        TrackPlaybackMedia.maxBitrate;
+    if (requested == null) {
+      if (_lastPlaybackCap != null && cap != _lastPlaybackCap) {
+        // The user changed the quality setting: retry the higher tier.
+        _licenseCap = TrackPlaybackMedia.maxBitrate;
+        _knownMedia.clear();
+        _prefetchedAudio = null;
+        _prefetchedCap = null;
+      }
+      _lastPlaybackCap = cap;
+    }
+    return cap < _licenseCap ? cap : _licenseCap;
+  }
+
+  @override
+  bool lowerQualityCap(int failedBitrate) {
+    if (failedBitrate <= TrackPlaybackMedia.freeBitrate ||
+        _licenseCap <= TrackPlaybackMedia.freeBitrate) {
+      return false;
+    }
+    _licenseCap = TrackPlaybackMedia.freeBitrate;
+    _knownMedia.clear();
+    _prefetchedAudio = null;
+    _prefetchedCap = null;
+    debugPrint('[eme-src] license refused at $failedBitrate, cap 128k');
+    return true;
+  }
 
   /// Loads in progress (merged per track).
   final Map<String, Future<LoadedAudio>> _inFlight = {};
@@ -109,6 +161,7 @@ class EmeTrackAudioSource
     this.playingPath,
     CacheLock? cacheLock,
     this.webSessionReady,
+    this.playbackMaxBitrate,
     http.Client? client,
   }) : _cacheLock = cacheLock ?? CacheLock(),
        _client = client ?? appHttpClient();
@@ -178,7 +231,7 @@ class EmeTrackAudioSource
   /// get a new answer.
   static const Duration _knownMediaRetry = Duration(seconds: 20);
 
-  TrackPlaybackMedia? _reuseMedia(String trackId) {
+  TrackPlaybackMedia? _reuseMedia(String trackId, int cap) {
     final known = _knownMedia[trackId];
     if (known == null) return null;
     final now = DateTime.now();
@@ -188,7 +241,7 @@ class EmeTrackAudioSource
       _knownMedia.remove(trackId);
       return null;
     }
-    final file = _select(known.media);
+    final file = _select(known.media, cap);
     if (file == null || !_isComplete(_cacheFile(file.fileIdHex))) return null;
     _knownMedia[trackId] = (media: known.media, at: known.at, used: now);
     return known.media;
@@ -202,8 +255,9 @@ class EmeTrackAudioSource
     }
   }
 
-  static PlaybackFile? _select(TrackPlaybackMedia media) =>
-      useFairPlay ? media.selectCbcsForFairPlay() : media.selectForFree();
+  PlaybackFile? _select(TrackPlaybackMedia media, int cap) => useFairPlay
+      ? media.selectCbcsForFairPlay(cap: cap)
+      : media.selectHighest(cap: cap);
 
   static bool _isComplete(File audio) =>
       audio.existsSync() &&
@@ -231,8 +285,14 @@ class EmeTrackAudioSource
   Future<LoadedAudio> load(
     String trackIdOrUri, {
     void Function(double progress)? progress,
+    int? maxBitrate,
   }) async {
-    final audio = await _loadUri(trackIdOrUri, progress, streaming: false);
+    final audio = await _loadUri(
+      trackIdOrUri,
+      progress,
+      streaming: false,
+      maxBitrate: maxBitrate,
+    );
     await audio.downloadComplete;
     return audio;
   }
@@ -241,7 +301,9 @@ class EmeTrackAudioSource
     String trackIdOrUri,
     void Function(double)? progress, {
     required bool streaming,
+    int? maxBitrate,
   }) {
+    final cap = _effectiveCap(maxBitrate);
     final id = SpotifyId.fromUri(trackIdOrUri);
     final episode =
         trackIdOrUri.startsWith('spotify:episode:') ||
@@ -257,9 +319,11 @@ class EmeTrackAudioSource
       );
     }
     final key =
-        '${_dir.path}:eme:${episode ? 'episode' : 'track'}:${id.toBase62()}:${episode && streaming}';
+        '${_dir.path}:eme:${episode ? 'episode' : 'track'}:${id.toBase62()}:${episode && streaming}:$cap';
     final prepared = _prefetchedAudio;
-    if (!episode && prepared?.trackId == id.toBase62()) {
+    if (!episode &&
+        prepared?.trackId == id.toBase62() &&
+        _prefetchedCap == cap) {
       final download = StreamingDownloads.of(prepared!.path);
       if (p.equals(p.dirname(prepared.path), _dir.path) &&
           prepared.file.existsSync() &&
@@ -279,6 +343,7 @@ class EmeTrackAudioSource
           progress,
           episode: episode,
           streaming: streaming,
+          cap: cap,
         );
         // The first segment being ready doesn't mean the download is done: keep
         // merging on-demand and prefetch so the same file isn't reopened and
@@ -330,11 +395,10 @@ class EmeTrackAudioSource
   Future<LoadedAudio?> _downloadedAudio(
     String trackId,
     void Function(double progress)? progress,
+    int cap,
   ) async {
     final plain = PinnedAudio.findIn(
-      Directory(
-        '$cacheDirectory${Platform.pathSeparator}playplay_audio',
-      ),
+      Directory('$cacheDirectory${Platform.pathSeparator}playplay_audio'),
       trackId,
     );
     if (plain != null) {
@@ -358,6 +422,10 @@ class EmeTrackAudioSource
     }
     final pinned = PinnedAudio.findIn(_dir, trackId);
     if (pinned == null) return null;
+    // A download pinned above the current cap (its license was refused
+    // once already) must not be handed to the player again; the network
+    // path selects a file at or below the cap instead.
+    if ((pinned.bitrate ?? 0) > cap) return null;
     final m3u8 = await _cachedManifest(pinned.audioFile);
     if (m3u8 == null) return null;
     // The modified time records the last play, as on a cache hit.
@@ -399,6 +467,7 @@ class EmeTrackAudioSource
     void Function(double progress)? progress, {
     required bool episode,
     required bool streaming,
+    required int cap,
   }) async {
     final trackId = id.toBase62();
     debugPrint('[eme-src] 开始加载 $trackId');
@@ -409,14 +478,14 @@ class EmeTrackAudioSource
     // everything else about it works offline. A plain downloaded file
     // (PlayPlay Ogg) needs no license at all, so it wins when both exist.
     if (!episode) {
-      final downloaded = await _downloadedAudio(trackId, progress);
+      final downloaded = await _downloadedAudio(trackId, progress, cap);
       if (downloaded != null) return downloaded;
     }
     // 1) track-playback for the MP4 file list
     progress?.call(0.05);
     final TrackPlaybackMedia media;
     try {
-      final known = episode ? null : _reuseMedia(trackId);
+      final known = episode ? null : _reuseMedia(trackId, cap);
       media =
           known ??
           await _setup(
@@ -503,7 +572,7 @@ class EmeTrackAudioSource
         '此播客需要先完成 Web 登录',
       );
     }
-    final file = _select(media);
+    final file = _select(media, cap);
     if (file == null) {
       throw TrackPlaybackException(
         TrackPlaybackFailure.unavailable,
@@ -733,13 +802,18 @@ class EmeTrackAudioSource
     }
     final generation = ++_prefetchGeneration;
     try {
+      final cap = _effectiveCap(null);
       final audio = await open(trackIdOrUri);
       if (!_disposed && generation == _prefetchGeneration) {
         _prefetchedAudio = audio;
+        _prefetchedCap = cap;
       }
       await audio.downloadComplete;
     } catch (_) {
-      if (generation == _prefetchGeneration) _prefetchedAudio = null;
+      if (generation == _prefetchGeneration) {
+        _prefetchedAudio = null;
+        _prefetchedCap = null;
+      }
     }
   }
 
@@ -859,6 +933,7 @@ class EmeTrackAudioSource
     _disposed = true;
     ++_prefetchGeneration;
     _prefetchedAudio = null;
+    _prefetchedCap = null;
     _trimTimer?.cancel();
     _client.close();
   }

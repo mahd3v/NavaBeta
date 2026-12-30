@@ -32,7 +32,11 @@ import 'track_metadata.dart';
 /// Automatically falls back to [fallback] ([EmeTrackAudioSource]) for podcasts
 /// or if Desktop PlayPlay credentials are not yet authorized.
 class PlayPlayTrackAudioSource
-    implements TrackAudioSource, WarmableAudioSource, AudioCacheStore {
+    implements
+        TrackAudioSource,
+        WarmableAudioSource,
+        AudioCacheStore,
+        QualityFallbackAudioSource {
   static const String _spclientHost = 'https://spclient.wg.spotify.com';
   static const int _spotifyOggHeaderSize = 0xA7;
   static final Uint8List _playPlayToken = Uint8List.fromList([
@@ -57,6 +61,10 @@ class PlayPlayTrackAudioSource
   final PlayPlayDesktopAuthService desktopAuth;
   final EmeTrackAudioSource fallback;
   final bool Function()? useDesktopApi;
+
+  /// Playback-quality setting (highest bitrate to select when streaming);
+  /// downloads pass their own cap to [load]. Null keeps the highest tier.
+  final int Function()? playbackMaxBitrate;
   final http.Client _client;
   final String cacheDirectory;
   final String Function()? cacheDirectoryProvider;
@@ -71,6 +79,7 @@ class PlayPlayTrackAudioSource
     required this.fallback,
     required this.cacheDirectory,
     this.useDesktopApi,
+    this.playbackMaxBitrate,
     this.cacheDirectoryProvider,
     CacheLock? cacheLock,
     http.Client? client,
@@ -88,6 +97,10 @@ class PlayPlayTrackAudioSource
       PinnedAudio.isPinnedPath(path) ||
       _loadingPaths.contains(PinnedAudio.audioPathFor(path)) ||
       fallback.isCacheFileInUse(path);
+
+  @override
+  bool lowerQualityCap(int failedBitrate) =>
+      fallback.lowerQualityCap(failedBitrate);
 
   @override
   int get maxCacheBytes => _maxCacheBytes;
@@ -172,17 +185,22 @@ class PlayPlayTrackAudioSource
   Future<LoadedAudio> load(
     String trackIdOrUri, {
     void Function(double progress)? progress,
+    int? maxBitrate,
   }) => _route(
     trackIdOrUri,
-    () => fallback.load(trackIdOrUri, progress: progress),
+    () =>
+        fallback.load(trackIdOrUri, progress: progress, maxBitrate: maxBitrate),
     progress,
+    maxBitrate: maxBitrate,
   );
 
   Future<LoadedAudio> _route(
     String trackIdOrUri,
     Future<LoadedAudio> Function() viaFallback,
-    void Function(double progress)? progress,
-  ) async {
+    void Function(double progress)? progress, {
+    int? maxBitrate,
+  }) async {
+    final cap = maxBitrate ?? playbackMaxBitrate?.call() ?? 256000;
     final isEpisode =
         trackIdOrUri.startsWith('spotify:episode:') ||
         trackIdOrUri.contains('/episode/');
@@ -206,7 +224,7 @@ class PlayPlayTrackAudioSource
     try {
       return await _inFlight.putIfAbsent(trackId, () async {
         try {
-          return await _loadPlayPlayTrack(trackId, progress);
+          return await _loadPlayPlayTrack(trackId, progress, cap);
         } finally {
           unawaited(_inFlight.remove(trackId));
         }
@@ -266,23 +284,31 @@ class PlayPlayTrackAudioSource
   Future<LoadedAudio> _loadPlayPlayTrack(
     String trackId,
     void Function(double progress)? progress,
+    int cap,
   ) async {
     progress?.call(0.05);
     final accessToken = await desktopAuth.ensureDesktopAccessToken();
     final clientToken = await desktopAuth.ensureDesktopClientToken();
 
     // 1. Resolve Ogg Vorbis 20B file_id via extended-metadata
-    final fileIdHex = await _resolveOggFileId(
+    final resolved = await _resolveOggFileId(
       trackId,
       accessToken: accessToken,
       clientToken: clientToken,
+      cap: cap,
     );
+    final fileIdHex = resolved.fileIdHex;
     progress?.call(0.15);
 
     final targetFile = _cacheFile(fileIdHex);
     if (targetFile.existsSync() && targetFile.lengthSync() > 1024) {
       progress?.call(1.0);
-      return _buildLoadedAudio(trackId, fileIdHex, targetFile);
+      return _buildLoadedAudio(
+        trackId,
+        fileIdHex,
+        targetFile,
+        resolved.bitrate,
+      );
     }
 
     // 2. PlayPlay v5 key exchange -> 16B obfuscated_key -> 16B plaintext AES-128 K0
@@ -346,17 +372,22 @@ class PlayPlayTrackAudioSource
     debugPrint(
       '[playplay-src] Ready $trackId -> ${p.basename(targetFile.path)} (${oggBytes.length} bytes)',
     );
-    return _buildLoadedAudio(trackId, fileIdHex, targetFile);
+    return _buildLoadedAudio(trackId, fileIdHex, targetFile, resolved.bitrate);
   }
 
-  LoadedAudio _buildLoadedAudio(String trackId, String fileIdHex, File file) {
+  LoadedAudio _buildLoadedAudio(
+    String trackId,
+    String fileIdHex,
+    File file, [
+    int bitrate = 160000,
+  ]) {
     final fileIdBytes = Uint8List.fromList([
       for (var i = 0; i < fileIdHex.length; i += 2)
         int.parse(fileIdHex.substring(i, i + 2), radix: 16),
     ]);
     return LoadedAudio(
-      playbackInfo: const AudioPlaybackInfo(
-        bitrate: 160000,
+      playbackInfo: AudioPlaybackInfo(
+        bitrate: bitrate,
         format: AudioFileFormat.oggVorbis160,
       ),
       file: file,
@@ -370,10 +401,11 @@ class PlayPlayTrackAudioSource
     );
   }
 
-  Future<String> _resolveOggFileId(
+  Future<({String fileIdHex, int bitrate})> _resolveOggFileId(
     String trackId, {
     required String accessToken,
     required String clientToken,
+    required int cap,
   }) async {
     final uri = utf8.encode('spotify:track:$trackId');
     final ent = _concat([
@@ -426,8 +458,14 @@ class PlayPlayTrackAudioSource
     }
 
     scan(resp.bodyBytes, 0);
-    for (final fmt in const [1, 2, 0]) {
-      if (files.containsKey(fmt)) return files[fmt]!;
+    // Ogg tiers: 0=96k, 1=160k, 2=320k. High quality prefers 320k;
+    // standard stays at or below the 160k free tier.
+    final preference = cap >= 256000 ? const [2, 1, 0] : const [1, 0, 2];
+    const bitrates = {0: 96000, 1: 160000, 2: 320000};
+    for (final fmt in preference) {
+      if (files.containsKey(fmt)) {
+        return (fileIdHex: files[fmt]!, bitrate: bitrates[fmt]!);
+      }
     }
     throw StateError('No OGG Vorbis AudioFile found for $trackId');
   }

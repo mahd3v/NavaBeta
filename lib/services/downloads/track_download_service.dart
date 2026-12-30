@@ -32,6 +32,11 @@ class TrackDownloadService extends ChangeNotifier {
   /// removal does not delete it from under the player.
   final bool Function(String path)? _isFileInUse;
 
+  /// Download-quality setting (highest bitrate to download); read on every
+  /// download so a Settings change applies to the next one. Null keeps
+  /// the highest tier.
+  final int Function()? _qualityBitrate;
+
   final Map<String, DownloadedTrack> _downloads = {};
   final Map<String, double> _progress = {};
   final Map<String, Object> _errors = {};
@@ -43,6 +48,7 @@ class TrackDownloadService extends ChangeNotifier {
     required this._source,
     required this._indexFile,
     this._isFileInUse,
+    this._qualityBitrate,
   });
 
   /// Whether downloads can run at all (a track source is wired up).
@@ -130,16 +136,20 @@ class TrackDownloadService extends ChangeNotifier {
   Future<bool> download(SpotifyTrack track) async {
     final source = _source;
     if (source == null || track.id.isEmpty) return false;
-    if (_downloads.containsKey(track.id)) return true;
+    final existing = _downloads[track.id];
+    final quality = _qualityBitrate?.call() ?? 256000;
+    // Already downloaded at (or above) the chosen tier: nothing to do. A
+    // lower-tier (or unknown-tier) download is re-downloaded so it
+    // upgrades to the chosen quality.
+    if (existing != null && (existing.bitrate ?? 0) >= quality) return true;
     if (_progress.containsKey(track.id)) return false;
     _errors.remove(track.id);
     _progress[track.id] = 0;
     _notify();
     try {
       final audio = await source.load(
-        track.uri.startsWith('spotify:episode:')
-            ? track.uri
-            : track.id,
+        track.uri.startsWith('spotify:episode:') ? track.uri : track.id,
+        maxBitrate: quality,
         progress: (value) {
           final current = _progress[track.id];
           if (current == null) return;
@@ -158,9 +168,9 @@ class TrackDownloadService extends ChangeNotifier {
       await PinnedAudio.pin(
         file.path,
         trackId: _pinTrackId(track.id),
-        durationMs: audio.durationMs ?? (track.durationMs > 0
-            ? track.durationMs
-            : null),
+        durationMs:
+            audio.durationMs ??
+            (track.durationMs > 0 ? track.durationMs : null),
         bitrate: audio.playbackInfo.bitrate,
         format: format is int ? format : null,
       );
@@ -172,7 +182,27 @@ class TrackDownloadService extends ChangeNotifier {
             p.basenameWithoutExtension(file.path),
         sizeBytes: file.lengthSync(),
         downloadedAt: DateTime.now(),
+        bitrate: audio.playbackInfo.bitrate,
       );
+      // Upgrading replaced the old lower-tier file: unpin and delete it
+      // unless it is the same file or another download shares it.
+      if (existing != null &&
+          !p.equals(existing.filePath, file.path) &&
+          !_downloads.values.any(
+            (other) =>
+                other.id != track.id &&
+                p.equals(other.filePath, existing.filePath),
+          ) &&
+          !(_isFileInUse?.call(existing.filePath) ?? false)) {
+        await PinnedAudio.unpin(existing.filePath);
+        for (final suffix in const ['', '.done', '.m3u8', '.part']) {
+          try {
+            await File('${existing.filePath}$suffix').delete();
+          } on FileSystemException {
+            // Sibling already gone.
+          }
+        }
+      }
       _progress.remove(track.id);
       await _save();
       _notify();

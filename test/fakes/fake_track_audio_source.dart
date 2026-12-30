@@ -29,6 +29,7 @@ class FakeTrackAudioSource implements TrackAudioSource {
   Future<LoadedAudio> load(
     String trackIdOrUri, {
     void Function(double progress)? progress,
+    int? maxBitrate,
   }) async {
     loaded.add(trackIdOrUri);
     final failure = failures[trackIdOrUri];

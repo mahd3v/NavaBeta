@@ -2162,5 +2162,17 @@
   "downloadsTotalSize": "总大小：{size}",
   "@downloadsTotalSize": {"description": "Total size of downloaded tracks in the library", "placeholders": {"size": {"type": "String"}}},
   "toastDownloadRemoved": "已删除下载",
-  "@toastDownloadRemoved": {"description": "Offline downloads"}
+  "@toastDownloadRemoved": {"description": "Offline downloads"},
+  "settingsPlaybackQuality": "播放音质",
+  "@settingsPlaybackQuality": {"description": "Audio quality settings"},
+  "settingsPlaybackQualitySubtitle": "高音质为 256 kbps；账号不允许时自动降为 128 kbps 播放",
+  "@settingsPlaybackQualitySubtitle": {"description": "Audio quality settings"},
+  "settingsDownloadQuality": "下载音质",
+  "@settingsDownloadQuality": {"description": "Audio quality settings"},
+  "settingsDownloadQualitySubtitle": "下载到本地离线播放的歌曲音质",
+  "@settingsDownloadQualitySubtitle": {"description": "Audio quality settings"},
+  "settingsQualityHigh": "高 (256 kbps)",
+  "@settingsQualityHigh": {"description": "Audio quality settings"},
+  "settingsQualityStandard": "标准 (128 kbps)",
+  "@settingsQualityStandard": {"description": "Audio quality settings"}
 }

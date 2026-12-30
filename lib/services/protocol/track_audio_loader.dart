@@ -70,10 +70,13 @@ class LoadedAudio {
 /// tests can use a stand-in (no real network needed).
 abstract class TrackAudioSource {
   /// Gets a local playable file for a track (waits for the full download);
-  /// throws [TrackPlaybackException] on failure.
+  /// throws [TrackPlaybackException] on failure. [maxBitrate] caps the
+  /// selected quality tier (offline downloads pass the download-quality
+  /// setting; null uses the playback-quality setting).
   Future<LoadedAudio> load(
     String trackIdOrUri, {
     void Function(double progress)? progress,
+    int? maxBitrate,
   });
 
   /// Gets playable audio as soon as possible: same as [load] when cached;
@@ -86,6 +89,14 @@ abstract class TrackAudioSource {
 
   /// Prefetches (fails silently without affecting current playback).
   Future<void> prefetch(String trackIdOrUri);
+}
+
+/// A [TrackAudioSource] that can drop to a lower quality tier after the
+/// DRM license for a higher tier was refused (e.g. a free account asking
+/// for the 256k Premium tier). Returns true when the cap actually
+/// lowered, so the caller should reload the track once.
+abstract interface class QualityFallbackAudioSource {
+  bool lowerQualityCap(int failedBitrate);
 }
 
 /// A [TrackAudioSource] that can start on a track before it is opened.

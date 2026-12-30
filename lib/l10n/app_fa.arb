@@ -1579,5 +1579,11 @@
   "downloadsEmptyTitle": "هنوز آهنگی دانلود نشده",
   "downloadsEmptyMessage": "از منوی هر آهنگ «دانلود» را بزنید تا برای پخش آفلاین اینجا نگه داشته شود.",
   "downloadsTotalSize": "حجم کل: {size}",
-  "toastDownloadRemoved": "دانلود حذف شد"
+  "toastDownloadRemoved": "دانلود حذف شد",
+  "settingsPlaybackQuality": "کیفیت پخش",
+  "settingsPlaybackQualitySubtitle": "بالا یعنی 256 kbps؛ اگر حساب اجازه ندهد، خودکار با 128 kbps پخش می‌شود",
+  "settingsDownloadQuality": "کیفیت دانلود",
+  "settingsDownloadQualitySubtitle": "کیفیت آهنگ‌هایی که برای پخش آفلاین دانلود می‌شوند",
+  "settingsQualityHigh": "بالا (256 kbps)",
+  "settingsQualityStandard": "معمولی (128 kbps)"
 }

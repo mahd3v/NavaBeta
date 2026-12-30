@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
+import 'app_localizations_fa.dart';
 import 'app_localizations_ja.dart';
 import 'app_localizations_zh.dart';
 
@@ -79,8 +80,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -88,14 +88,13 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('en'),
+    Locale('fa'),
     Locale('ja'),
     Locale('zh'),
     Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
@@ -6562,6 +6561,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已删除下载'**
   String get toastDownloadRemoved;
+
+  /// Audio quality settings
+  ///
+  /// In zh, this message translates to:
+  /// **'播放音质'**
+  String get settingsPlaybackQuality;
+
+  /// Audio quality settings
+  ///
+  /// In zh, this message translates to:
+  /// **'高音质为 256 kbps；账号不允许时自动降为 128 kbps 播放'**
+  String get settingsPlaybackQualitySubtitle;
+
+  /// Audio quality settings
+  ///
+  /// In zh, this message translates to:
+  /// **'下载音质'**
+  String get settingsDownloadQuality;
+
+  /// Audio quality settings
+  ///
+  /// In zh, this message translates to:
+  /// **'下载到本地离线播放的歌曲音质'**
+  String get settingsDownloadQualitySubtitle;
+
+  /// Audio quality settings
+  ///
+  /// In zh, this message translates to:
+  /// **'高 (256 kbps)'**
+  String get settingsQualityHigh;
+
+  /// Audio quality settings
+  ///
+  /// In zh, this message translates to:
+  /// **'标准 (128 kbps)'**
+  String get settingsQualityStandard;
 }
 
 class _AppLocalizationsDelegate
@@ -6575,7 +6610,7 @@ class _AppLocalizationsDelegate
 
   @override
   bool isSupported(Locale locale) =>
-      <String>['en', 'ja', 'zh'].contains(locale.languageCode);
+      <String>['en', 'fa', 'ja', 'zh'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
@@ -6598,6 +6633,8 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   switch (locale.languageCode) {
     case 'en':
       return AppLocalizationsEn();
+    case 'fa':
+      return AppLocalizationsFa();
     case 'ja':
       return AppLocalizationsJa();
     case 'zh':

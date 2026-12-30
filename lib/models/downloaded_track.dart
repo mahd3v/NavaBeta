@@ -32,6 +32,10 @@ class DownloadedTrack {
   /// Size of the audio file in bytes (what the library totals up).
   final int sizeBytes;
 
+  /// Bitrate the file was downloaded at (bits per second), when known.
+  /// Older records have none; they are treated as upgradable.
+  final int? bitrate;
+
   const DownloadedTrack({
     required this.id,
     required this.uri,
@@ -45,6 +49,7 @@ class DownloadedTrack {
     required this.fileIdHex,
     required this.downloadedAt,
     required this.sizeBytes,
+    this.bitrate,
   });
 
   factory DownloadedTrack.fromTrack(
@@ -53,6 +58,7 @@ class DownloadedTrack {
     required String fileIdHex,
     required int sizeBytes,
     required DateTime downloadedAt,
+    int? bitrate,
   }) => DownloadedTrack(
     id: track.id,
     uri: track.uri.isNotEmpty ? track.uri : 'spotify:track:${track.id}',
@@ -68,6 +74,7 @@ class DownloadedTrack {
     fileIdHex: fileIdHex,
     downloadedAt: downloadedAt,
     sizeBytes: sizeBytes,
+    bitrate: bitrate,
   );
 
   String get artistNames => artists.map((a) => a.name).join(', ');
@@ -86,9 +93,7 @@ class DownloadedTrack {
         : SpotifyAlbum(
             id: albumId,
             name: albumName,
-            images: coverUrl.isEmpty
-                ? const []
-                : [SpotifyImage(url: coverUrl)],
+            images: coverUrl.isEmpty ? const [] : [SpotifyImage(url: coverUrl)],
           ),
     durationMs: durationMs,
   );
@@ -108,6 +113,7 @@ class DownloadedTrack {
     'fileIdHex': fileIdHex,
     'downloadedAt': downloadedAt.toUtc().toIso8601String(),
     'sizeBytes': sizeBytes,
+    'bitrate': ?bitrate,
   };
 
   /// Lenient decoding: a record missing its identity or file is dropped
@@ -147,6 +153,7 @@ class DownloadedTrack {
           DateTime.tryParse(str('downloadedAt')) ??
           DateTime.fromMillisecondsSinceEpoch(0),
       sizeBytes: integer('sizeBytes'),
+      bitrate: integer('bitrate') > 0 ? integer('bitrate') : null,
     );
   }
 }

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutify_app/models/album.dart';
 import 'package:flutify_app/models/artist.dart';
+import 'package:flutify_app/models/audio_playback_info.dart';
 import 'package:flutify_app/models/image.dart';
 import 'package:flutify_app/models/track.dart';
 import 'package:flutify_app/services/audio/audio_engine.dart';
@@ -39,6 +40,7 @@ class FakeDownloadSource implements TrackAudioSource {
   final Directory cacheRoot;
   bool fail = false;
   int loads = 0;
+  int? lastMaxBitrate;
 
   FakeDownloadSource(this.cacheRoot);
 
@@ -49,8 +51,10 @@ class FakeDownloadSource implements TrackAudioSource {
   Future<LoadedAudio> load(
     String trackIdOrUri, {
     void Function(double progress)? progress,
+    int? maxBitrate,
   }) async {
     loads++;
+    lastMaxBitrate = maxBitrate;
     progress?.call(0.5);
     if (fail) throw StateError('network down');
     final file = audioFile;
@@ -60,6 +64,7 @@ class FakeDownloadSource implements TrackAudioSource {
     await File('${file.path}.m3u8').writeAsString('#EXTM3U');
     progress?.call(1);
     return LoadedAudio(
+      playbackInfo: AudioPlaybackInfo(bitrate: maxBitrate),
       file: file,
       source: TrackAudioFile(
         fileId: Uint8List(20),
@@ -101,8 +106,11 @@ void main() {
     await root.delete(recursive: true);
   });
 
-  TrackDownloadService service() =>
-      TrackDownloadService(source: source, indexFile: indexFile);
+  TrackDownloadService service({int quality = 256000}) => TrackDownloadService(
+    source: source,
+    indexFile: indexFile,
+    qualityBitrate: () => quality,
+  );
 
   test('download pins the file and persists the record', () async {
     final downloads = service();
@@ -133,6 +141,25 @@ void main() {
     final decoded = jsonDecode(await indexFile.readAsString());
     expect(decoded['version'], 1);
     expect((decoded['downloads'] as List).length, 1);
+  });
+
+  test('download quality setting caps the download and its upgrade', () async {
+    final standard = service(quality: 128000);
+    await standard.load();
+    expect(await standard.download(sampleTrack()), true);
+    expect(source.lastMaxBitrate, 128000);
+    expect(standard.downloadOf(trackId)!.bitrate, 128000);
+    // Already at the chosen tier: no re-download.
+    expect(await standard.download(sampleTrack()), true);
+    expect(source.loads, 1);
+
+    // Raising the setting upgrades the same download to 256k.
+    final high = service(quality: 256000);
+    await high.load();
+    expect(await high.download(sampleTrack()), true);
+    expect(source.lastMaxBitrate, 256000);
+    expect(source.loads, 2);
+    expect(high.downloadOf(trackId)!.bitrate, 256000);
   });
 
   test('remove deletes the record, the pin and the files', () async {
@@ -238,9 +265,7 @@ void main() {
     });
 
     test('a downloaded plain file loads without any network', () async {
-      final plain = File(
-        p.join(root.path, 'playplay_audio', '$fileId.ogg'),
-      );
+      final plain = File(p.join(root.path, 'playplay_audio', '$fileId.ogg'));
       await plain.parent.create(recursive: true);
       await plain.writeAsBytes(List.filled(32, 3));
       await PinnedAudio.pin(plain.path, trackId: trackId, durationMs: 2000);

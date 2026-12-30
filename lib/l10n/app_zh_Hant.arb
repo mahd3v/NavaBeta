@@ -1852,5 +1852,11 @@
   "downloadsEmptyTitle": "還沒有下載的歌曲",
   "downloadsEmptyMessage": "在任意歌曲的選單中選擇「下載」，即可在此離線播放。",
   "downloadsTotalSize": "總大小：{size}",
-  "toastDownloadRemoved": "已刪除下載"
+  "toastDownloadRemoved": "已刪除下載",
+  "settingsPlaybackQuality": "播放音質",
+  "settingsPlaybackQualitySubtitle": "高音質為 256 kbps；帳號不允許時自動降為 128 kbps 播放",
+  "settingsDownloadQuality": "下載音質",
+  "settingsDownloadQualitySubtitle": "下載到本地離線播放的歌曲音質",
+  "settingsQualityHigh": "高 (256 kbps)",
+  "settingsQualityStandard": "標準 (128 kbps)"
 }

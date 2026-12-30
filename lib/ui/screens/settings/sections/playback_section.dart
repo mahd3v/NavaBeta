@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../l10n/l10n.dart';
+import '../../../../models/app_preferences.dart' show AudioQuality;
 import '../../../../models/playback_state.dart' show SpotifyRepeatMode;
 import '../../../../providers/playback_provider.dart';
 import '../../../../providers/preferences_provider.dart';
@@ -36,6 +37,12 @@ class PlaybackSection extends StatelessWidget {
     );
     final useDesktopPlayPlayApi = context.select<PreferencesProvider, bool>(
       (p) => p.prefs.useDesktopPlayPlayApi,
+    );
+    final playbackQuality = context.select<PreferencesProvider, AudioQuality>(
+      (p) => p.prefs.playbackQuality,
+    );
+    final downloadQuality = context.select<PreferencesProvider, AudioQuality>(
+      (p) => p.prefs.downloadQuality,
     );
     final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final (
@@ -90,6 +97,50 @@ class PlaybackSection extends StatelessWidget {
           },
         ),
         DesktopDiagnosticsTile(key: ValueKey(useDesktopPlayPlayApi)),
+        SettingsTile(
+          title: l10n.settingsPlaybackQuality,
+          subtitle: l10n.settingsPlaybackQualitySubtitle,
+          below: SettingsMenuField<AudioQuality>(
+            semanticLabel: l10n.settingsPlaybackQuality,
+            icon: Icons.high_quality_rounded,
+            value: playbackQuality,
+            options: [
+              SettingsMenuOption(
+                value: AudioQuality.high,
+                label: l10n.settingsQualityHigh,
+              ),
+              SettingsMenuOption(
+                value: AudioQuality.standard,
+                label: l10n.settingsQualityStandard,
+              ),
+            ],
+            onChanged: (v) => preferences.update(
+              preferences.prefs.copyWith(playbackQuality: v),
+            ),
+          ),
+        ),
+        SettingsTile(
+          title: l10n.settingsDownloadQuality,
+          subtitle: l10n.settingsDownloadQualitySubtitle,
+          below: SettingsMenuField<AudioQuality>(
+            semanticLabel: l10n.settingsDownloadQuality,
+            icon: Icons.download_rounded,
+            value: downloadQuality,
+            options: [
+              SettingsMenuOption(
+                value: AudioQuality.high,
+                label: l10n.settingsQualityHigh,
+              ),
+              SettingsMenuOption(
+                value: AudioQuality.standard,
+                label: l10n.settingsQualityStandard,
+              ),
+            ],
+            onChanged: (v) => preferences.update(
+              preferences.prefs.copyWith(downloadQuality: v),
+            ),
+          ),
+        ),
         SettingsSwitchTile(
           title: l10n.settingsCanvas,
           subtitle: l10n.settingsCanvasSubtitle,

@@ -15,7 +15,7 @@ void main() {
   );
 
   group('TrackPlaybackMedia.selectCbcsForFairPlay', () {
-    test('只取 file_ids_mp4_cbcs 分组，选最低码率', () {
+    test('只取 file_ids_mp4_cbcs 分组，选最高码率', () {
       final media = TrackPlaybackMedia(
         name: 't',
         durationMs: 1000,
@@ -27,7 +27,7 @@ void main() {
       );
       final sel = media.selectCbcsForFairPlay();
       expect(sel, isNotNull);
-      expect(sel!.bitrate, 128000);
+      expect(sel!.bitrate, 256000);
       expect(sel.formatKey, 'file_ids_mp4_cbcs');
     });
 
@@ -40,7 +40,7 @@ void main() {
       expect(media.selectCbcsForFairPlay(), isNull);
     });
   });
-  group('TrackPlaybackMedia.selectForFree', () {
+  group('TrackPlaybackMedia.selectHighest', () {
     for (final reversed in [false, true]) {
       test('同码率 CBCS 不参与 Widevine 选择，倒序=$reversed', () {
         final files = [
@@ -54,12 +54,12 @@ void main() {
           durationMs: 1000,
           mp4Files: reversed ? files.reversed.toList() : files,
         );
-        final selected = media.selectForFree()!;
+        final selected = media.selectHighest()!;
         expect(selected.formatKey, 'file_ids_mp4');
-        expect(selected.bitrate, 128000);
+        expect(selected.bitrate, 256000);
       });
     }
-    test('CBCS 码率更低时仍选 CENC 中的最低码率', () {
+    test('CBCS 不参与，选 CENC 中的最高码率；cap 限制时选 cap 内最高', () {
       final media = TrackPlaybackMedia(
         name: 't',
         durationMs: 1000,
@@ -69,8 +69,15 @@ void main() {
           f('file_ids_mp4', 128000),
         ],
       );
-      expect(media.selectForFree()!.bitrate, 128000);
-      expect(media.selectForFree()!.formatKey, 'file_ids_mp4');
+      expect(media.selectHighest()!.bitrate, 256000);
+      expect(media.selectHighest()!.formatKey, 'file_ids_mp4');
+      final capped = TrackPlaybackMedia(
+        name: 't',
+        durationMs: 1000,
+        mp4Files: [f('file_ids_mp4', 128000), f('file_ids_mp4', 256000)],
+      );
+      expect(capped.selectHighest(cap: 128000)!.bitrate, 128000);
+      expect(capped.selectHighest()!.bitrate, 256000);
     });
     test('缺少已知 CENC 分组时返回不可用', () {
       for (final files in <List<PlaybackFile>>[
@@ -84,7 +91,7 @@ void main() {
             name: 't',
             durationMs: 1000,
             mp4Files: files,
-          ).selectForFree(),
+          ).selectHighest(),
           isNull,
         );
       }

@@ -3568,6 +3568,24 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get toastDownloadRemoved => '已删除下载';
 
+  @override
+  String get settingsPlaybackQuality => '播放音质';
+
+  @override
+  String get settingsPlaybackQualitySubtitle =>
+      '高音质为 256 kbps；账号不允许时自动降为 128 kbps 播放';
+
+  @override
+  String get settingsDownloadQuality => '下载音质';
+
+  @override
+  String get settingsDownloadQualitySubtitle => '下载到本地离线播放的歌曲音质';
+
+  @override
+  String get settingsQualityHigh => '高 (256 kbps)';
+
+  @override
+  String get settingsQualityStandard => '标准 (128 kbps)';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -7136,4 +7154,22 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get toastDownloadRemoved => '已刪除下載';
 
+  @override
+  String get settingsPlaybackQuality => '播放音質';
+
+  @override
+  String get settingsPlaybackQualitySubtitle =>
+      '高音質為 256 kbps；帳號不允許時自動降為 128 kbps 播放';
+
+  @override
+  String get settingsDownloadQuality => '下載音質';
+
+  @override
+  String get settingsDownloadQualitySubtitle => '下載到本地離線播放的歌曲音質';
+
+  @override
+  String get settingsQualityHigh => '高 (256 kbps)';
+
+  @override
+  String get settingsQualityStandard => '標準 (128 kbps)';
 }

@@ -1441,6 +1441,18 @@ class PlaybackProvider extends ChangeNotifier
     if (track == null || _loadedTrackId != track.id) return;
     _loadedTrackId = null;
     _resumeAt = positionNotifier.value;
+    // The license may have been refused because the selected tier is
+    // above what this account may play (256k on a free account): drop
+    // the quality cap once and reload at the lower tier instead of
+    // failing the track.
+    final failedBitrate = _audioPlaybackInfo.bitrate ?? 0;
+    final loader = audioLoader;
+    if (!err.webSignInSuggested &&
+        loader is QualityFallbackAudioSource &&
+        (loader as QualityFallbackAudioSource).lowerQualityCap(failedBitrate)) {
+      unawaited(_playAudio(track));
+      return;
+    }
     final failure = err.webSignInSuggested
         ? TrackPlaybackException(
             TrackPlaybackFailure.webSignInRequired,

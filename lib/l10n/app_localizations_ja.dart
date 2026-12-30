@@ -3621,4 +3621,22 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get toastDownloadRemoved => 'ダウンロードを削除しました';
 
+  @override
+  String get settingsPlaybackQuality => '再生品質';
+
+  @override
+  String get settingsPlaybackQualitySubtitle =>
+      '高は256 kbps。アカウントで許可されない場合は自動で128 kbpsに切り替わります';
+
+  @override
+  String get settingsDownloadQuality => 'ダウンロード品質';
+
+  @override
+  String get settingsDownloadQualitySubtitle => 'オフライン再生用にダウンロードする曲の品質';
+
+  @override
+  String get settingsQualityHigh => '高 (256 kbps)';
+
+  @override
+  String get settingsQualityStandard => '標準 (128 kbps)';
 }

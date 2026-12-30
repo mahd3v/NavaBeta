@@ -52,29 +52,39 @@ class TrackPlaybackMedia {
   /// encryption format).
   bool get hasMp4 => mp4Files.isNotEmpty;
 
-  /// The Widevine path only picks the lowest bitrate in the CENC group.
-  /// CBCS must never go to a native backend that only supports CENC, even if
-  /// its bitrate is lower or it's listed first.
-  PlaybackFile? selectForFree() {
-    final sorted = mp4Files.where((f) => f.formatKey == 'file_ids_mp4').toList()
+  /// Highest bitrate the account is allowed to try, in bits per second.
+  /// The MP4 (AAC) tiers Spotify offers are 128k and 256k; 256k is the
+  /// Premium web-player tier, so a free account may have its license
+  /// refused at that tier (the loader then lowers the cap to 128k and
+  /// retries — see QualityFallbackAudioSource).
+  static const int maxBitrate = 256000;
+  static const int freeBitrate = 128000;
+
+  /// Picks the highest-bitrate file in [group] at or below [cap]; when
+  /// every file is above the cap, picks the lowest of them so playback
+  /// still has something to try.
+  PlaybackFile? _selectHighest(String group, int cap) {
+    final files = mp4Files.where((f) => f.formatKey == group).toList()
       ..sort((a, b) => a.bitrate.compareTo(b.bitrate));
-    return sorted.isEmpty ? null : sorted.first;
+    if (files.isEmpty) return null;
+    final within = files.where((f) => f.bitrate <= cap).toList();
+    return within.isEmpty ? files.first : within.last;
   }
 
-  /// Picks the cbcs file for FairPlay: only from the `file_ids_mp4_cbcs` group,
-  /// lowest bitrate; returns null when there are no cbcs entries (the track
-  /// can't be decrypted on macOS, and the caller reports it as unavailable).
-  /// Matches the Spotify web player: with the FairPlay keySystem it only asks
-  /// the manifest for file_ids_mp4_cbcs (see the vendor player's FILE_IDS_CBCS
-  /// branch).
-  PlaybackFile? selectCbcsForFairPlay() {
-    final cbcs = mp4Files
-        .where((f) => f.formatKey == 'file_ids_mp4_cbcs')
-        .toList();
-    if (cbcs.isEmpty) return null;
-    cbcs.sort((a, b) => a.bitrate.compareTo(b.bitrate));
-    return cbcs.first;
-  }
+  /// The Widevine path picks the highest bitrate in the CENC group, up to
+  /// [cap]. CBCS must never go to a native backend that only supports
+  /// CENC, even if its bitrate is lower or it's listed first.
+  PlaybackFile? selectHighest({int cap = maxBitrate}) =>
+      _selectHighest('file_ids_mp4', cap);
+
+  /// Picks the cbcs file for FairPlay: only from the `file_ids_mp4_cbcs`
+  /// group, highest bitrate up to [cap]; returns null when there are no
+  /// cbcs entries (the track can't be decrypted on macOS, and the caller
+  /// reports it as unavailable). Matches the Spotify web player: with the
+  /// FairPlay keySystem it only asks the manifest for file_ids_mp4_cbcs
+  /// (see the vendor player's FILE_IDS_CBCS branch).
+  PlaybackFile? selectCbcsForFairPlay({int cap = maxBitrate}) =>
+      _selectHighest('file_ids_mp4_cbcs', cap);
 }
 
 /// Lenient int conversion (the server sometimes sends format/bitrate as

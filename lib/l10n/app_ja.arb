@@ -1568,5 +1568,11 @@
   "downloadsEmptyTitle": "ダウンロードはまだありません",
   "downloadsEmptyMessage": "曲のメニューから「ダウンロード」を選ぶと、ここでオフライン再生できます。",
   "downloadsTotalSize": "合計: {size}",
-  "toastDownloadRemoved": "ダウンロードを削除しました"
+  "toastDownloadRemoved": "ダウンロードを削除しました",
+  "settingsPlaybackQuality": "再生品質",
+  "settingsPlaybackQualitySubtitle": "高は256 kbps。アカウントで許可されない場合は自動で128 kbpsに切り替わります",
+  "settingsDownloadQuality": "ダウンロード品質",
+  "settingsDownloadQualitySubtitle": "オフライン再生用にダウンロードする曲の品質",
+  "settingsQualityHigh": "高 (256 kbps)",
+  "settingsQualityStandard": "標準 (128 kbps)"
 }

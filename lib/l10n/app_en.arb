@@ -1568,5 +1568,11 @@
   "downloadsEmptyTitle": "No downloads yet",
   "downloadsEmptyMessage": "Choose Download from a track's menu to keep it here for offline playback.",
   "downloadsTotalSize": "Total: {size}",
-  "toastDownloadRemoved": "Download removed"
+  "toastDownloadRemoved": "Download removed",
+  "settingsPlaybackQuality": "Playback quality",
+  "settingsPlaybackQualitySubtitle": "High is 256 kbps; if the account does not allow it, playback falls back to 128 kbps automatically",
+  "settingsDownloadQuality": "Download quality",
+  "settingsDownloadQualitySubtitle": "Quality of songs downloaded for offline playback",
+  "settingsQualityHigh": "High (256 kbps)",
+  "settingsQualityStandard": "Standard (128 kbps)"
 }
