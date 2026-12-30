@@ -10,7 +10,7 @@ permissions:
 
 env:
   FLUTTER_VERSION: '3.44.0'
-  RELEASE_TAG: v2.0.0-beta.2
+  RELEASE_TAG: v2.0.0-beta.3
 
 jobs:
   android:
@@ -41,7 +41,7 @@ jobs:
       - name: Analyze
         run: flutter analyze lib
       - name: Test
-        run: flutter test test/app_locale_test.dart test/core/app_info_test.dart test/updates/update_service_test.dart test/downloads/track_download_service_test.dart
+        run: flutter test test/app_locale_test.dart test/core/app_info_test.dart test/updates/update_service_test.dart test/downloads/track_download_service_test.dart test/protocol/track_playback_media_test.dart
       - name: Patch flutter_inappwebview_android for AGP 9
         run: |
           root=$(grep -o '"rootUri": *"file://[^"]*flutter_inappwebview_android-[^"]*"' .dart_tool/package_config.json | sed -E 's/.*"file:\/\/([^"]*)"/\1/')
@@ -63,8 +63,8 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Build APK
         run: |
-          flutter build apk --release --split-per-abi --build-name=2.0.0-beta.2 --build-number=2 --dart-define=FLUTIFY_RELEASE_TAG="$RELEASE_TAG"
-          flutter build apk --release --build-name=2.0.0-beta.2 --build-number=2 --dart-define=FLUTIFY_RELEASE_TAG="$RELEASE_TAG"
+          flutter build apk --release --split-per-abi --build-name=2.0.0-beta.3 --build-number=3 --dart-define=FLUTIFY_RELEASE_TAG="$RELEASE_TAG"
+          flutter build apk --release --build-name=2.0.0-beta.3 --build-number=3 --dart-define=FLUTIFY_RELEASE_TAG="$RELEASE_TAG"
           cd build/app/outputs/flutter-apk
           mv app-arm64-v8a-release.apk "NavaBeta-$RELEASE_TAG-android-arm64-v8a.apk"
           mv app-release.apk "NavaBeta-$RELEASE_TAG-android-universal.apk"
@@ -82,10 +82,11 @@ jobs:
           name: Nava Beta ${{ env.RELEASE_TAG }}
           prerelease: true
           body: |
-            نوا بتا 2.0.0-beta.2
+            نوا بتا 2.0.0-beta.3
             - رابط فارسی و راست‌چین با فونت وزیرمتن
             - پخش کامل آهنگ و میکس‌های روزانه با حساب اسپاتیفای (اکانت دوم پیشنهاد می‌شود)
             - دانلود آهنگ برای پخش آفلاین، با بخش جدا «دانلودشده‌ها» در کتابخانه
+            - کیفیت پخش و دانلود به بالاترین سطح ممکن رسید (256k)؛ اگر حساب رایگان اجازه ندهد، خودکار به 128k برمی‌گردد
             - در ایران به VPN نیاز دارد
             بر پایه Flutify (MIT) — مجوز و کپی‌رایت در LICENSE حفظ شده است.
           files: |
