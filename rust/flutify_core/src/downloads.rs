@@ -164,7 +164,15 @@ impl Shared {
     /// [index].
     async fn consume(&self, response: reqwest::Response, index: usize) -> Result<(), String> {
         let mut stream = response.bytes_stream();
-        while let Some(chunk) = stream.next().await {
+        loop {
+            // Idle timeout: a stalled VPN connection must fail within
+            // seconds so the segment resumes on the next CDN, instead of
+            // hanging for the full 120 s request timeout while playback
+            // starves and cuts out.
+            let next = tokio::time::timeout(Duration::from_secs(15), stream.next())
+                .await
+                .map_err(|_| "request:下载停滞超时".to_string())?;
+            let Some(chunk) = next else { break };
             if self.cancelled.load(Ordering::SeqCst) {
                 return Err("request:下载已取消".into());
             }

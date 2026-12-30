@@ -734,7 +734,10 @@ class EmeTrackAudioSource
           onContiguous: (got, total) {
             registration.expectedTotal = total;
             registration.report(got);
-            if (!handle._ready.isCompleted && got >= _bytesToStart) {
+            final need = total > 0 && total < _bytesToStart
+                ? total
+                : _bytesToStart;
+            if (!handle._ready.isCompleted && got >= need) {
               handle._ready.complete();
             }
             if (total > 0) progress?.call(0.25 + 0.75 * got / total);
@@ -777,12 +780,13 @@ class EmeTrackAudioSource
 
   /// Bytes to wait for before the song is handed to the player.
   ///
-  /// The Widevine players set themselves up while the first segment is still
-  /// coming in: the local server passes it on as it arrives (see
-  /// EmeLoopbackServer), so the init segment is enough proof that the
-  /// download works. WebKit's native HLS (FairPlay) is only ever given
-  /// complete segments, so there they have to be complete.
-  static int get _bytesToStart => useFairPlay ? _kFirstBytes : 2 * 1024;
+  /// Playback used to start after the 2 KB init segment, leaving the
+  /// download no head start: on a slow or uneven connection (VPN) every
+  /// throughput dip caught up with the playhead and playback cut out.
+  /// Waiting for about 512 KB gives roughly 16 s of audio at 256 kbps
+  /// (32 s at 128 kbps) in hand before the first note, so short dips are
+  /// ridden out while the rest keeps downloading in the background.
+  static const int _bytesToStart = 512 * 1024;
 
   static Uint8List _hexToBytes(String hex) {
     final out = Uint8List(hex.length ~/ 2);

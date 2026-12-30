@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -100,4 +101,55 @@ void main() {
     final (out, _) = await download(cdn);
     expect(out, body);
   });
+
+  test('stalled segment times out and resumes on the next attempt', () async {
+    final body = sample(50000);
+    final cdn = _StallOnceCdn(body, stallStart: 20000);
+    final dest = File('${tmp.path}/out.m4a');
+    await SegmentedDownload(
+      client: cdn,
+      urls: const ['https://cdn-a/x', 'https://cdn-b/x'],
+      dest: dest,
+      segmentBytes: 10000,
+      idleTimeout: const Duration(milliseconds: 300),
+      onContiguous: (_, _) {},
+    ).run();
+    expect(dest.readAsBytesSync(), body);
+  });
+}
+
+/// Like [_FakeCdn], but the first request for [stallStart] sends half its
+/// slice and then never sends again (a stalled VPN connection).
+class _StallOnceCdn extends _FakeCdn {
+  final int stallStart;
+  bool _stalled = false;
+
+  _StallOnceCdn(super.body, {required this.stallStart});
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final range = request.headers['Range'];
+    final m = range == null
+        ? null
+        : RegExp(r'bytes=(\d+)-(\d+)').firstMatch(range);
+    if (m != null && int.parse(m.group(1)!) == stallStart && !_stalled) {
+      _stalled = true;
+      requests++;
+      final end = int.parse(m.group(2)!).clamp(0, body.length - 1);
+      final half = Uint8List.sublistView(
+        body,
+        stallStart,
+        stallStart + (end + 1 - stallStart) ~/ 2,
+      );
+      final controller = StreamController<List<int>>();
+      controller.add(half);
+      // Never closes: only the idle timeout can rescue this segment.
+      return http.StreamedResponse(
+        controller.stream,
+        206,
+        headers: {'content-range': 'bytes $stallStart-$end/${body.length}'},
+      );
+    }
+    return super.send(request);
+  }
 }

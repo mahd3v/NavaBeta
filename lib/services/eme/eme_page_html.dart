@@ -386,9 +386,18 @@ window.emePlayHls = (fairPlay, gen, autoplay = true, revision = 0, position = 0)
         drmSystems: useFairPlay ? fpsDrmSystems : {
           'com.widevine.alpha': widevine,
         },
-        // 宽限：本地服务，无需重试策略
-        fragLoadingMaxRetry: 2,
-        manifestLoadingMaxRetry: 2,
+        // Buffer far ahead (default is only 30 s): fragments come from the
+        // local file, which keeps downloading in the background, so a deep
+        // buffer rides out VPN throughput dips instead of cutting out.
+        maxBufferLength: 120,
+        maxMaxBufferLength: 300,
+        backBufferLength: 60,
+        // A fragment that is not downloaded yet waits on the local server;
+        // retry patiently instead of failing the track on the first 503.
+        fragLoadingMaxRetry: 6,
+        fragLoadingRetryDelay: 1000,
+        fragLoadingMaxRetryTimeout: 30000,
+        manifestLoadingMaxRetry: 4,
         // license 走本地中转：被 Spotify 限流时中转会把请求挂起到冷却结束（最长 15s），
         // 首字节超时要比它长；出错时少量、指数退避重试，避免密集重试让限流越来越久
         keyLoadPolicy: {default: {

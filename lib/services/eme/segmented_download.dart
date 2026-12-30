@@ -43,6 +43,13 @@ class SegmentedDownload {
   final int connections;
   final int maxAttemptsPerSegment;
 
+  /// Fail a request that sends no headers within this long.
+  final Duration openTimeout;
+
+  /// Fail a response that delivers no chunk for this long (stalled VPN
+  /// connection), so the segment resumes on the next CDN.
+  final Duration idleTimeout;
+
   /// Contiguous available bytes changed (may be called on every chunk
   /// written).
   final void Function(int contiguousBytes, int totalBytes) onContiguous;
@@ -55,7 +62,9 @@ class SegmentedDownload {
     this.headers = const {},
     this.segmentBytes = 512 * 1024,
     this.connections = 4,
-    this.maxAttemptsPerSegment = 3,
+    this.maxAttemptsPerSegment = 6,
+    this.openTimeout = const Duration(seconds: 20),
+    this.idleTimeout = const Duration(seconds: 15),
   }) : assert(urls.isNotEmpty);
 
   late RandomAccessFile _raf;
@@ -220,7 +229,10 @@ class SegmentedDownload {
 
   /// Writes the response body sequentially at segment [i]'s current position.
   Future<void> _consume(http.StreamedResponse res, int i) async {
-    await for (final chunk in res.stream) {
+    // Idle timeout: a connection that stops delivering (common on VPN)
+    // must fail fast so the segment resumes on the next CDN instead of
+    // hanging until the player's own wait expires.
+    await for (final chunk in res.stream.timeout(idleTimeout)) {
       final offset = i * segmentBytes + _segmentGot[i];
       _segmentGot[i] += chunk.length;
       _writeChain = _writeChain.then((_) async {
@@ -248,7 +260,7 @@ class SegmentedDownload {
     final req = http.Request('GET', Uri.parse(url))
       ..headers.addAll(headers)
       ..headers['Range'] = 'bytes=$start-$end';
-    return client.send(req);
+    return client.send(req).timeout(openTimeout);
   }
 
   static int? _totalFromContentRange(String? range) {
