@@ -40,12 +40,10 @@ class TrackDownloadService extends ChangeNotifier {
   bool _disposed = false;
 
   TrackDownloadService({
-    required TrackAudioSource? source,
-    required File indexFile,
-    bool Function(String path)? isFileInUse,
-  }) : _source = source,
-       _indexFile = indexFile,
-       _isFileInUse = isFileInUse;
+    required this._source,
+    required this._indexFile,
+    this._isFileInUse,
+  });
 
   /// Whether downloads can run at all (a track source is wired up).
   bool get isAvailable => _source != null;

@@ -93,9 +93,9 @@ class PinnedAudio {
     final marker = File('$audioPath$pinSuffix');
     final body = jsonEncode({
       'trackId': trackId,
-      if (durationMs != null) 'durationMs': durationMs,
-      if (bitrate != null) 'bitrate': bitrate,
-      if (format != null) 'format': format,
+      'durationMs': ?durationMs,
+      'bitrate': ?bitrate,
+      'format': ?format,
     });
     // Renamed into place, so a half-written marker is never read.
     final part = File('${marker.path}.part');
