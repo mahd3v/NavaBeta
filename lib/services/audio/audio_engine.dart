@@ -21,11 +21,30 @@ class EmeTrackContent {
   /// FairPlay (see fairplay.dart).
   final String fileIdHex;
 
+  /// Whether this is a downloaded (pinned) track, as opposed to a cache
+  /// file that merely happens to be on disk.
+  final bool isDownloaded;
+
+  /// Stored Widevine offline-license keySetId for a downloaded track
+  /// (see offline_license.dart). When present, Android playback needs no
+  /// license request at all, so a Spotify rate limit cannot block a
+  /// downloaded song.
+  final Uint8List? offlineKeySetId;
+
   const EmeTrackContent({
     required this.m4aPath,
     required this.m3u8,
     required this.fileIdHex,
+    this.isDownloaded = false,
+    this.offlineKeySetId,
   });
+
+  EmeTrackContent withoutOfflineKeySetId() => EmeTrackContent(
+    m4aPath: m4aPath,
+    m3u8: m3u8,
+    fileIdHex: fileIdHex,
+    isDownloaded: isDownloaded,
+  );
 }
 
 /// A runtime error during EME playback (license exchange failed / fatal
@@ -51,6 +70,10 @@ class EmePlaybackException implements Exception {
   /// wrong with the track or the connection; trying again later works.
   final bool licenseThrottled;
 
+  /// How long Spotify asked us to wait before the next license request
+  /// (its Retry-After / our cooldown), when [licenseThrottled].
+  final Duration? licenseRetryAfter;
+
   /// The original error, for log troubleshooting only.
   final Object? cause;
 
@@ -59,6 +82,7 @@ class EmePlaybackException implements Exception {
     this.isWidevineMissing = false,
     this.webSignInSuggested = false,
     this.licenseThrottled = false,
+    this.licenseRetryAfter,
     this.cause,
   });
 

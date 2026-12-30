@@ -20,12 +20,15 @@ class PinnedAudio {
   static const String pinSuffix = '.pin';
 
   /// Sibling suffixes that belong to one audio file (completion marker,
-  /// partial download, HLS manifest, pin marker).
+  /// partial download, HLS manifest, pin marker, offline-license keySetId
+  /// and its failure marker; see offline_license.dart).
   static const List<String> _siblingSuffixes = [
     '.done',
     '.part',
     '.m3u8',
     pinSuffix,
+    '.keyset',
+    '.keyset-failed',
   ];
 
   final String trackId;

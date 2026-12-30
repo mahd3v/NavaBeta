@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -37,6 +38,11 @@ class TrackDownloadService extends ChangeNotifier {
   /// the highest tier.
   final int Function()? _qualityBitrate;
 
+  /// Called after a download is pinned, so the caller can acquire the
+  /// persistent offline license for it (Android Widevine). Best-effort:
+  /// failures are the callback's own concern and never fail the download.
+  final Future<void> Function(LoadedAudio audio)? _onDownloaded;
+
   final Map<String, DownloadedTrack> _downloads = {};
   final Map<String, double> _progress = {};
   final Map<String, Object> _errors = {};
@@ -49,6 +55,7 @@ class TrackDownloadService extends ChangeNotifier {
     required this._indexFile,
     this._isFileInUse,
     this._qualityBitrate,
+    this._onDownloaded,
   });
 
   /// Whether downloads can run at all (a track source is wired up).
@@ -195,7 +202,14 @@ class TrackDownloadService extends ChangeNotifier {
           ) &&
           !(_isFileInUse?.call(existing.filePath) ?? false)) {
         await PinnedAudio.unpin(existing.filePath);
-        for (final suffix in const ['', '.done', '.m3u8', '.part']) {
+        for (final suffix in const [
+          '',
+          '.done',
+          '.m3u8',
+          '.part',
+          '.keyset',
+          '.keyset-failed',
+        ]) {
           try {
             await File('${existing.filePath}$suffix').delete();
           } on FileSystemException {
@@ -206,6 +220,13 @@ class TrackDownloadService extends ChangeNotifier {
       _progress.remove(track.id);
       await _save();
       _notify();
+      // Persistent offline license, so starting this download later needs
+      // no license request (and no rate limit can block it). Not awaited:
+      // the download is done either way.
+      final onDownloaded = _onDownloaded;
+      if (onDownloaded != null && audio.emeContent != null) {
+        unawaited(onDownloaded(audio).catchError((Object _) {}));
+      }
       return true;
     } catch (error) {
       debugPrint('[downloads] download failed for ${track.id}: $error');
@@ -232,7 +253,14 @@ class TrackDownloadService extends ChangeNotifier {
     if (!shared) {
       await PinnedAudio.unpin(track.filePath);
       if (!(_isFileInUse?.call(track.filePath) ?? false)) {
-        for (final suffix in const ['', '.done', '.m3u8', '.part']) {
+        for (final suffix in const [
+          '',
+          '.done',
+          '.m3u8',
+          '.part',
+          '.keyset',
+          '.keyset-failed',
+        ]) {
           try {
             await File('${track.filePath}$suffix').delete();
           } on FileSystemException {

@@ -34,6 +34,11 @@ class EmeLoopbackServer {
   final File? Function() _audioFile;
   final Future<Uint8List> Function(Uint8List request)? Function()
   _licensePoster;
+
+  /// Poster for offline-license acquisition (?offline=1): not tied to the
+  /// current playback generation, so a track change cannot drop it.
+  final Future<Uint8List> Function(Uint8List request)? Function()?
+  _offlineLicensePoster;
   final Future<Uint8List> Function()? Function() _certFetcher;
   final bool Function() _fairPlayMode;
   final void Function(String name, Object error, bool webSignInSuggested)
@@ -72,6 +77,7 @@ class EmeLoopbackServer {
     required this._localM3u8,
     required this._audioFile,
     required this._licensePoster,
+    this._offlineLicensePoster,
     required this._certFetcher,
     required this._fairPlayMode,
     required this._onRelayError,
@@ -478,20 +484,29 @@ class EmeLoopbackServer {
   }
 
   Future<void> _relayLicense(HttpRequest request) async {
+    // Offline-license acquisition for a downloaded track (?offline=1) is
+    // not part of the current playback: a track change must not drop it,
+    // and its failure must not surface as a playback error.
+    final offline = request.uri.queryParameters['offline'] == '1';
     final gen = _playGen();
     final body = await consolidatedBody(request);
-    final poster = _licensePoster();
+    final poster = offline
+        ? (_offlineLicensePoster?.call() ?? _licensePoster())
+        : _licensePoster();
     if (poster == null) {
       await _failRelay(
         request,
         'license',
         StateError('licensePoster 未注入'),
         gen,
+        offline: offline,
       );
       return;
     }
     try {
-      if (gen != _playGen()) throw const LicenseNotWantedException();
+      if (!offline && gen != _playGen()) {
+        throw const LicenseNotWantedException();
+      }
       final resp = await poster(body);
       debugPrint('[eme] license 中转：请求 ${body.length}B → 响应 ${resp.length}B');
       request.response.headers.contentType = ContentType(
@@ -501,7 +516,7 @@ class EmeLoopbackServer {
       request.response.add(resp);
       await request.response.close();
     } catch (e) {
-      await _failRelay(request, 'license', e, gen);
+      await _failRelay(request, 'license', e, gen, offline: offline);
     }
   }
 
@@ -566,9 +581,13 @@ class EmeLoopbackServer {
     HttpRequest request,
     String name,
     Object error,
-    int gen,
-  ) async {
-    if (gen != _playGen()) {
+    int gen, {
+    bool offline = false,
+  }) async {
+    if (offline) {
+      // Offline-license acquisition: log only, never a playback error.
+      debugPrint('[eme] $name 中转失败（离线 license 获取，忽略）: $error');
+    } else if (gen != _playGen()) {
       debugPrint('[eme] $name 中转失败（上一首残留，忽略）: $error');
     } else {
       debugPrint('[eme] $name 中转失败: $error');

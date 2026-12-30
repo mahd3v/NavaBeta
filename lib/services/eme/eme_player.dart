@@ -59,6 +59,7 @@ class EmePlayer {
     localM3u8: () => _localM3u8,
     audioFile: () => _audioFile,
     licensePoster: () => _licensePoster,
+    offlineLicensePoster: () => _offlineLicensePoster,
     certFetcher: () => _certFetcher,
     fairPlayMode: () => _fairPlayMode,
     onRelayError: (name, error, webSignInSuggested) {
@@ -67,6 +68,9 @@ class EmePlayer {
         '$name 中转失败：$error',
         webSignInSuggested: webSignInSuggested,
         licenseThrottled: throttled,
+        licenseRetryAfter: error is LicenseHttpException
+            ? error.retryAfter
+            : null,
         cause: error,
       );
       if (throttled) _noteThrottled();
@@ -292,6 +296,10 @@ class EmePlayer {
 
   /// License proxy (Dart forwards it to Spotify).
   Future<Uint8List> Function(Uint8List request)? _licensePoster;
+
+  /// Poster for offline-license acquisition of a downloaded track; not
+  /// tied to the playback generation (see eme_loopback_server.dart).
+  Future<Uint8List> Function(Uint8List request)? _offlineLicensePoster;
   Future<Uint8List> Function()? _certFetcher;
 
   /// Shared HTTP client for the provision proxy (respects the global
@@ -812,6 +820,27 @@ class EmePlayer {
     return (
       hlsUrl: '$_origin/audio.m3u8',
       licenseUrl: '$_origin/license',
+      provisionUrl: '$_origin/provision',
+    );
+  }
+
+  /// Starts the loopback server (if needed) and points its license proxy
+  /// at [licensePoster] / [offlineLicensePoster], without touching the
+  /// current playback generation, manifest or audio file. Used to acquire
+  /// a persistent offline license for a downloaded track, which can happen
+  /// while another track is playing (or none).
+  Future<({String licenseUrl, String provisionUrl})> prepareLicenseProxy({
+    required Future<Uint8List> Function(Uint8List request) licensePoster,
+    required Future<Uint8List> Function(Uint8List request)
+    offlineLicensePoster,
+    required Future<Uint8List> Function() certFetcher,
+  }) async {
+    await _ensureServer();
+    _licensePoster = licensePoster;
+    _offlineLicensePoster = offlineLicensePoster;
+    _certFetcher = certFetcher;
+    return (
+      licenseUrl: '$_origin/license?offline=1',
       provisionUrl: '$_origin/provision',
     );
   }

@@ -281,6 +281,8 @@ Future<Widget> initializeFlutifyApp(
       server: emePlayer,
       player: NativeDrmPlayer(),
       licensePoster: postLicense,
+      // Offline-license acquisition must not be dropped by a track skip.
+      offlineLicensePoster: licenseClient.postLicense,
       certFetcher: licenseClient.fetchCert,
     );
   } else {
@@ -479,6 +481,7 @@ Future<Widget> initializeFlutifyApp(
 
   // Offline downloads: the list lives in the support directory; the audio
   // files stay pinned in the cache directory they were downloaded into.
+  final nativeDrmEngine = drmEngine is NativeDrmAudioEngine ? drmEngine : null;
   final downloadService = TrackDownloadService(
     source: trackAudioSource,
     indexFile: File(
@@ -486,6 +489,22 @@ Future<Widget> initializeFlutifyApp(
     ),
     isFileInUse: trackAudioSource.isCacheFileInUse,
     qualityBitrate: downloadQualityBitrate,
+    // A finished download gets its persistent offline license right away,
+    // so starting it later needs no license request at all.
+    onDownloaded: nativeDrmEngine == null
+        ? null
+        : (audio) async {
+            final content = audio.emeContent;
+            if (content == null) return;
+            await nativeDrmEngine.acquireOfflineLicense(
+              EmeTrackContent(
+                m4aPath: audio.file.path,
+                m3u8: content.m3u8,
+                fileIdHex: content.fileIdHex,
+                isDownloaded: true,
+              ),
+            );
+          },
   );
   await downloadService.load();
   audioCacheLocation.artworkMaintenance = artworkCache.maintain;

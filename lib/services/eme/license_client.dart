@@ -86,7 +86,7 @@ class WidevineLicenseClient {
     this.drmSystem,
     this.throttleBackoff = const Duration(seconds: 5),
     this.maxThrottleHold = const Duration(seconds: 15),
-    this.maxThrottleFailover = 2,
+    this.maxThrottleFailover = 0,
     this.certCacheTtl = const Duration(hours: 6),
   }) : _customClient = client != null,
        _client = client ?? appHttpClient();
@@ -138,10 +138,11 @@ class WidevineLicenseClient {
   final Duration maxThrottleHold;
 
   /// How many other endpoints a license request may try when the first one
-  /// answers 429. Used only for the first rate limit of a streak: where the
-  /// limit follows the connection or the network exit, another endpoint gets
-  /// through; where it follows the account, more requests would only keep it
-  /// going, so later attempts go to one endpoint each.
+  /// answers 429. Zero by default: behind a VPN the limit follows the
+  /// account / shared exit IP, so asking the other endpoints too only sends
+  /// more requests to the service that is already refusing us and keeps the
+  /// limit going (seen on a real phone: one track, three endpoints, still
+  /// 429). Waiting is the only thing that lifts it.
   final int maxThrottleFailover;
 
   /// How long a fetched application certificate is reused. It is the license
@@ -172,7 +173,13 @@ class WidevineLicenseClient {
     if (_throttledUntil != before && isThrottled) return;
     final backoff = throttleBackoff * (1 << _throttleLevel.clamp(0, 4));
     var wait = e.retryAfter ?? backoff;
-    if (wait > const Duration(seconds: 60)) wait = const Duration(seconds: 60);
+    // A server-sent Retry-After is an instruction, not a hint: truncating
+    // it to a minute made us ask again while Spotify still said no, which
+    // only prolongs the limit. Our own backoff stays capped at a minute.
+    final cap = e.retryAfter != null
+        ? const Duration(minutes: 10)
+        : const Duration(seconds: 60);
+    if (wait > cap) wait = cap;
     _throttledUntil = DateTime.now().add(wait);
     _throttleLevel++;
     debugPrint('[eme] license 被限流（HTTP 429），${wait.inSeconds}s 内不再请求');
@@ -219,11 +226,13 @@ class WidevineLicenseClient {
   /// For the FairPlay request shape see [fairPlayLicenseUri]
   /// (`?assetId=hex`, with the SPC as is in the body).
   ///
-  /// When Spotify returns 429, up to [maxThrottleFailover] other endpoints
-  /// are tried first (only for the first rate limit of a streak). If they are
-  /// rate-limited too, a cooldown starts (see [throttleBackoff]): no requests
-  /// are sent during it; if it's short enough, the request is held until it
-  /// ends and tried once more.
+  /// When Spotify returns 429, a cooldown starts (see [throttleBackoff])
+  /// and the refusal is reported right away: the request that was just
+  /// refused is never resent the moment the cooldown ends, because the
+  /// playback layer already reloads the track on its own longer schedule
+  /// and every extra license request keeps the limit alive. A request that
+  /// *arrives* during a short cooldown is still held until it ends (see
+  /// [_awaitThrottle]), so skipping tracks doesn't pile up sends either.
   ///
   /// [isWanted] is asked before each send. Skipping through tracks during a
   /// cooldown leaves one held request per track, and sending all of them the
@@ -232,29 +241,33 @@ class WidevineLicenseClient {
     Uint8List request, {
     bool Function()? isWanted,
   }) async {
-    for (var attempt = 0; ; attempt++) {
-      await _awaitThrottle();
-      if (!(isWanted?.call() ?? true)) throw const LicenseNotWantedException();
-      final before = _throttledUntil;
-      try {
-        final body = await _postLicenseOnce(
-          request,
-          throttleFailover: _throttleLevel == 0 ? maxThrottleFailover : 0,
-        );
-        _throttleLevel = 0;
-        _throttledUntil = null;
-        return body;
-      } on LicenseHttpException catch (e) {
-        if (!e.isThrottled) {
-          // The certificate may be why the request was refused: fetch a fresh
-          // one for the next attempt.
-          _cachedCert = null;
-          rethrow;
-        }
-        _enterThrottle(e, before);
-        final remaining = _throttledUntil!.difference(DateTime.now());
-        if (attempt > 0 || remaining > maxThrottleHold) rethrow;
+    await _awaitThrottle();
+    if (!(isWanted?.call() ?? true)) throw const LicenseNotWantedException();
+    final before = _throttledUntil;
+    try {
+      final body = await _postLicenseOnce(
+        request,
+        throttleFailover: _throttleLevel == 0 ? maxThrottleFailover : 0,
+      );
+      _throttleLevel = 0;
+      _throttledUntil = null;
+      return body;
+    } on LicenseHttpException catch (e) {
+      if (!e.isThrottled) {
+        // The certificate may be why the request was refused: fetch a fresh
+        // one for the next attempt.
+        _cachedCert = null;
+        rethrow;
       }
+      _enterThrottle(e, before);
+      // Report the remaining cooldown so the playback layer waits at
+      // least that long before its next reload.
+      final remaining = _throttledUntil!.difference(DateTime.now());
+      throw LicenseHttpException(
+        429,
+        isCertificate: false,
+        retryAfter: remaining > Duration.zero ? remaining : e.retryAfter,
+      );
     }
   }
 

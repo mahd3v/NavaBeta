@@ -61,4 +61,28 @@ void main() {
       retry.dispose();
     });
   });
+
+  test('限流带 Retry-After：等服务器说的时间，不按自己的表', () {
+    fakeAsync((async) {
+      final retry = PlaybackRetryController();
+      const asked = EmePlaybackException(
+        'license',
+        licenseThrottled: true,
+        licenseRetryAfter: Duration(minutes: 3),
+      );
+      bool? result;
+      unawaited(
+        retry
+            .waitForRetry(asked, isCurrentGeneration: () => true)
+            .then((v) => result = v),
+      );
+      async.flushMicrotasks();
+      expect(retry.notifier.value?.delay, const Duration(minutes: 3));
+      async.elapse(const Duration(seconds: 15));
+      expect(result, isNull, reason: '15 秒就再问只会延长限流');
+      async.elapse(const Duration(minutes: 3));
+      expect(result, isTrue);
+      retry.dispose();
+    });
+  });
 }

@@ -11,6 +11,7 @@ import '../audio/audio_engine.dart';
 import '../auth/client_profile.dart';
 import '../cache/cache_location.dart';
 import '../eme/fairplay.dart';
+import '../eme/offline_license.dart';
 import '../eme/segmented_download.dart';
 import '../eme/streaming_download.dart';
 import '../network/http2_client.dart';
@@ -458,6 +459,10 @@ class EmeTrackAudioSource
         m4aPath: pinned.audioPath,
         m3u8: m3u8,
         fileIdHex: pinned.fileIdHex,
+        isDownloaded: true,
+        // Stored offline license: playback then asks Spotify for nothing,
+        // so a rate limit cannot block a downloaded song.
+        offlineKeySetId: OfflineLicense.readKeySetId(pinned.audioPath),
       ),
     );
   }
@@ -472,11 +477,13 @@ class EmeTrackAudioSource
     final trackId = id.toBase62();
     debugPrint('[eme-src] 开始加载 $trackId');
     // Downloaded tracks start from disk alone: no track-playback request,
-    // no manifest request. The Widevine license is still requested by the
-    // player when playback starts (there is no persistent offline license),
-    // so starting a downloaded track can still need a brief connection;
-    // everything else about it works offline. A plain downloaded file
-    // (PlayPlay Ogg) needs no license at all, so it wins when both exist.
+    // no manifest request. With a stored offline license (acquired when
+    // the download finished, see offline_license.dart) playback also asks
+    // for no Widevine license, so a rate limit cannot block it; without
+    // one the player still requests a license at start and the engine
+    // acquires the offline license after that first successful play. A
+    // plain downloaded file (PlayPlay Ogg) needs no license at all, so it
+    // wins when both exist.
     if (!episode) {
       final downloaded = await _downloadedAudio(trackId, progress, cap);
       if (downloaded != null) return downloaded;

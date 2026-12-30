@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -55,6 +56,10 @@ class NativeDrmPlayer {
     required String provisionUrl,
     bool autoplay = true,
     Duration initialPosition = Duration.zero,
+
+    /// Stored offline-license keySetId of a downloaded track. With it the
+    /// CDM decrypts locally and no license request is sent at all.
+    Uint8List? offlineKeySetId,
   }) async {
     lastError = null;
     debugPrint('[ndrm] play: $hlsUrl');
@@ -65,6 +70,7 @@ class NativeDrmPlayer {
         'provisionUrl': provisionUrl,
         'autoplay': autoplay,
         'positionMs': initialPosition.inMilliseconds,
+        if (offlineKeySetId != null) 'keySetId': base64Encode(offlineKeySetId),
       });
     } on PlatformException catch (e) {
       if (e.code != widevineMissingCode) rethrow;
@@ -81,6 +87,28 @@ class NativeDrmPlayer {
   /// Error code of a native play call refused because the device has no
   /// Widevine CDM (matches NativeDrmPlugin.WIDEVINE_MISSING).
   static const String widevineMissingCode = 'ndrm_widevine_missing';
+
+  /// Acquires a persistent Widevine offline license for one downloaded
+  /// track (OfflineLicenseHelper on the native side) and returns its
+  /// keySetId. [pssh] is the manifest's Widevine init data; the license
+  /// exchange itself goes through the Dart loopback proxy like playback.
+  /// Throws when Spotify will not issue a persistent license (or is
+  /// rate-limiting); the caller records that and keeps online licensing.
+  Future<Uint8List> acquireOfflineLicense({
+    required String licenseUrl,
+    required String provisionUrl,
+    required Uint8List pssh,
+  }) async {
+    final result = await _method.invokeMethod<String>('acquireOfflineLicense', {
+      'licenseUrl': licenseUrl,
+      'provisionUrl': provisionUrl,
+      'pssh': base64Encode(pssh),
+    });
+    if (result == null || result.isEmpty) {
+      throw StateError('offline license: empty keySetId');
+    }
+    return base64Decode(result);
+  }
 
   Future<void> pause() => _safe('pause');
   Future<void> resume() => _safe('resume');

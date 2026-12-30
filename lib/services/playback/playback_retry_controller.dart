@@ -101,9 +101,21 @@ class PlaybackRetryController {
       return false;
     }
     final attempt = throttled ? ++_throttleRetriesUsed : ++_retriesUsed;
-    final delay = throttled
+    var delay = throttled
         ? PlaybackRetry.throttleDelay(attempt)
         : Duration(seconds: attempt);
+    if (throttled) {
+      // Spotify's own Retry-After wins over our schedule: asking again
+      // sooner only prolongs the limit. Capped so the wait stays finite;
+      // the attempt budget still applies after it.
+      final asked = licenseRetryAfter(error);
+      if (asked != null) {
+        final capped = asked > const Duration(minutes: 10)
+            ? const Duration(minutes: 10)
+            : asked;
+        if (capped > delay) delay = capped;
+      }
+    }
     final wait = Completer<void>();
     _retryWait = wait;
     notifier.value = PlaybackRetry(attempt, delay, throttled: throttled);

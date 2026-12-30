@@ -8,6 +8,7 @@ import '../audio/audio_engine.dart';
 import '../protocol/progressive_download.dart';
 import 'eme_player.dart';
 import 'native_drm_player.dart';
+import 'offline_license.dart';
 
 /// Android native DRM audio engine: EmePlayer only runs the local loopback
 /// HTTP server (**no WebView**), and actual decryption/playback is handed to
@@ -28,6 +29,11 @@ class NativeDrmAudioEngine implements AudioEngine {
   /// returns the response.
   final Future<Uint8List> Function(Uint8List request) _licensePoster;
 
+  /// Same, for offline-license acquisition: not tied to the playback
+  /// generation, so skipping tracks cannot drop it. Null reuses
+  /// [_licensePoster].
+  final Future<Uint8List> Function(Uint8List request)? _offlineLicensePoster;
+
   /// Fetches the Widevine application certificate.
   final Future<Uint8List> Function() _certFetcher;
 
@@ -35,6 +41,7 @@ class NativeDrmAudioEngine implements AudioEngine {
     required this._server,
     required this._player,
     required this._licensePoster,
+    this._offlineLicensePoster,
     required this._certFetcher,
   }) {
     _player.positionStream.listen((p) {
@@ -64,12 +71,19 @@ class NativeDrmAudioEngine implements AudioEngine {
   int _generation = 0;
   Future<void> _loading = Future.value();
 
+  /// The track most recently handed to [playEme], for the offline-license
+  /// fallback/migration below.
+  EmeTrackContent? _currentContent;
+  bool _offlineFallbackUsed = false;
+  final Set<String> _acquiringOffline = {};
+
   void _onState(EmePlayerState s) {
     if (_disposed || !_hasSource) return;
     switch (s) {
       case EmePlayerState.playing:
         _playing = _playRequested;
         _processing = ProcessingState.ready;
+        _maybeAcquireOfflineLicense();
       case EmePlayerState.buffering:
         _processing = _playRequested
             ? ProcessingState.buffering
@@ -83,6 +97,27 @@ class NativeDrmAudioEngine implements AudioEngine {
         _playing = false;
         _processing = ProcessingState.completed;
       case EmePlayerState.error:
+        // A downloaded track whose stored offline license no longer works
+        // (expired / revoked): drop it and replay once with an online
+        // license instead of surfacing the error. The successful online
+        // play then re-acquires a fresh offline license in the background.
+        final content = _currentContent;
+        if (content != null &&
+            content.offlineKeySetId != null &&
+            !_offlineFallbackUsed) {
+          _offlineFallbackUsed = true;
+          debugPrint('[ndrm] offline license unusable, falling back online');
+          unawaited(OfflineLicense.deleteKeySetId(content.m4aPath));
+          final position = _position;
+          unawaited(
+            playEme(
+              content.withoutOfflineKeySetId(),
+              initialPosition: position,
+              autoplay: _playRequested,
+            ).catchError((Object _) {}),
+          );
+          return;
+        }
         _playing = false;
         _processing = ProcessingState.idle;
         if (_hasSource) {
@@ -133,6 +168,8 @@ class NativeDrmAudioEngine implements AudioEngine {
   }) {
     activePlaybackEngine.value = PlaybackEngineKind.androidDrm;
     final generation = ++_generation;
+    _currentContent = content;
+    if (content.offlineKeySetId != null) _offlineFallbackUsed = false;
     _playRequested = autoplay;
     _playing = false;
     _hasSource = false;
@@ -160,6 +197,7 @@ class NativeDrmAudioEngine implements AudioEngine {
           provisionUrl: urls.provisionUrl,
           autoplay: false,
           initialPosition: initialPosition ?? Duration.zero,
+          offlineKeySetId: content.offlineKeySetId,
         );
       } catch (_) {
         // The native side refused the track (for example no Widevine): there
@@ -182,6 +220,60 @@ class NativeDrmAudioEngine implements AudioEngine {
     });
     _loading = loading.catchError((Object _) {});
     return loading;
+  }
+
+  /// Downloads made before offline licenses existed (or whose acquisition
+  /// was rate-limited at download time) get one after their first
+  /// successful online play, so the next start needs no license request.
+  /// Delayed a little: the streaming license was just granted, and asking
+  /// again in the same second is how rate limits start.
+  void _maybeAcquireOfflineLicense() {
+    final content = _currentContent;
+    if (content == null ||
+        !content.isDownloaded ||
+        content.offlineKeySetId != null ||
+        !OfflineLicense.shouldAcquire(content.m4aPath)) {
+      return;
+    }
+    Timer(const Duration(seconds: 20), () {
+      if (!_disposed) unawaited(acquireOfflineLicense(content));
+    });
+  }
+
+  /// Acquires and stores the persistent offline license for a downloaded
+  /// track. Best-effort: any failure leaves online licensing in place; a
+  /// refusal (not a 429) is remembered for a week so downloaded playback
+  /// does not gain an extra license request every time.
+  Future<void> acquireOfflineLicense(EmeTrackContent content) async {
+    if (_disposed || !OfflineLicense.shouldAcquire(content.m4aPath)) return;
+    if (!_acquiringOffline.add(content.m4aPath)) return;
+    try {
+      final pssh = OfflineLicense.widevinePsshFromManifest(content.m3u8);
+      if (pssh == null) {
+        debugPrint('[ndrm] offline license: no PSSH in manifest');
+        await OfflineLicense.recordFailure(content.m4aPath);
+        return;
+      }
+      final urls = await _server.prepareLicenseProxy(
+        licensePoster: _licensePoster,
+        offlineLicensePoster: _offlineLicensePoster ?? _licensePoster,
+        certFetcher: _certFetcher,
+      );
+      final keySetId = await _player.acquireOfflineLicense(
+        licenseUrl: urls.licenseUrl,
+        provisionUrl: urls.provisionUrl,
+        pssh: pssh,
+      );
+      await OfflineLicense.writeKeySetId(content.m4aPath, keySetId);
+      debugPrint('[ndrm] offline license stored for downloaded track');
+    } catch (error) {
+      debugPrint('[ndrm] offline license acquisition failed: $error');
+      if (!OfflineLicense.isThrottledError(error)) {
+        await OfflineLicense.recordFailure(content.m4aPath);
+      }
+    } finally {
+      _acquiringOffline.remove(content.m4aPath);
+    }
   }
 
   // The just_audio path isn't available on this engine (the routing layer

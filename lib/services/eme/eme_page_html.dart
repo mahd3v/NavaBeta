@@ -403,8 +403,11 @@ window.emePlayHls = (fairPlay, gen, autoplay = true, revision = 0, position = 0)
         keyLoadPolicy: {default: {
           maxTimeToFirstByteMs: 30000,
           maxLoadTimeMs: 40000,
-          timeoutRetry: {maxNumRetry: 1, retryDelayMs: 2000, maxRetryDelayMs: 8000, backoff: 'exponential'},
-          errorRetry: {maxNumRetry: 2, retryDelayMs: 3000, maxRetryDelayMs: 15000, backoff: 'exponential'},
+          // No key-load retries here: every retry is another license
+          // request to Spotify, and on a 429 that only prolongs the rate
+          // limit. The Dart layer reloads the track on its own backoff.
+          timeoutRetry: {maxNumRetry: 0, retryDelayMs: 2000, maxRetryDelayMs: 8000, backoff: 'exponential'},
+          errorRetry: {maxNumRetry: 0, retryDelayMs: 3000, maxRetryDelayMs: 15000, backoff: 'exponential'},
         }},
       });
       // 诊断：hls 管线关键事件逐个埋点；bundle 是 hls.js 1.5.13，不暴露

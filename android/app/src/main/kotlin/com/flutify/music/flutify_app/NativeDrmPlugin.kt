@@ -7,8 +7,10 @@ import android.media.MediaDrm
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.DrmInitData
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -25,6 +27,7 @@ import androidx.media3.exoplayer.drm.DefaultDrmSessionManager
 import androidx.media3.exoplayer.drm.ExoMediaDrm
 import androidx.media3.exoplayer.drm.FrameworkMediaDrm
 import androidx.media3.exoplayer.drm.MediaDrmCallback
+import androidx.media3.exoplayer.drm.OfflineLicenseHelper
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
@@ -109,8 +112,25 @@ class NativeDrmPlugin(
                     }
                     val autoplay = call.argument<Boolean>("autoplay") ?: true
                     val positionMs = call.argument<Number>("positionMs")?.toLong() ?: 0L
-                    play(hlsUrl, licenseUrl, provisionUrl, autoplay, positionMs)
+                    val keySetId = call.argument<String>("keySetId")
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let { Base64.decode(it, Base64.DEFAULT) }
+                    play(hlsUrl, licenseUrl, provisionUrl, autoplay, positionMs, keySetId)
                     result.success(null)
+                }
+                "acquireOfflineLicense" -> {
+                    val licenseUrl = call.argument<String>("licenseUrl")
+                    val provisionUrl = call.argument<String>("provisionUrl")
+                    val pssh = call.argument<String>("pssh")
+                    if (licenseUrl.isNullOrEmpty() || provisionUrl.isNullOrEmpty() || pssh.isNullOrEmpty()) {
+                        result.error("ndrm_args", "acquireOfflineLicense 需要 licenseUrl / provisionUrl / pssh", null)
+                        return
+                    }
+                    if (!widevineSupported) {
+                        result.error(WIDEVINE_MISSING, "Widevine is not available on this device", null)
+                        return
+                    }
+                    acquireOfflineLicense(licenseUrl, provisionUrl, pssh, result)
                 }
                 "pause" -> { player?.pause(); result.success(null) }
                 "resume" -> { player?.play(); result.success(null) }
@@ -149,7 +169,7 @@ class NativeDrmPlugin(
     /// Track changes reuse the same instance (stop + clearMediaItems, then
     /// setMediaItem again).
     private fun play(hlsUrl: String, licenseUrl: String, provisionUrl: String,
-                     autoplay: Boolean, positionMs: Long) {
+                     autoplay: Boolean, positionMs: Long, keySetId: ByteArray? = null) {
         val p = ensurePlayer()
         drmCallback.licenseUrl = licenseUrl
         drmCallback.provisionUrl = provisionUrl
@@ -160,11 +180,79 @@ class NativeDrmPlugin(
         val item = MediaItem.Builder()
             .setUri(hlsUrl)
             .setMimeType(MimeTypes.APPLICATION_M3U8)
+            .apply {
+                // Downloaded track with a stored offline license: the CDM
+                // restores the keys locally and no license request is sent,
+                // so a Spotify rate limit cannot block it.
+                if (keySetId != null) {
+                    setDrmConfiguration(
+                        MediaItem.DrmConfiguration.Builder(C.WIDEVINE_UUID)
+                            .setKeySetId(keySetId)
+                            .build()
+                    )
+                }
+            }
             .build()
         // Set the intent before prepare: a revoked transfer must never briefly play.
         p.playWhenReady = autoplay
         p.setMediaItem(item, positionMs.coerceAtLeast(0L))
         p.prepare()
+    }
+
+    /// Acquires a persistent Widevine offline license for one downloaded
+    /// track and returns its keySetId (base64) for Dart to store next to
+    /// the audio file. The license exchange goes through the same Dart
+    /// loopback proxy as playback (with ?offline=1, so its failure never
+    /// surfaces as a playback error). Blocking network work, so it runs on
+    /// its own thread; the result is posted back to the main thread.
+    /// Spotify may refuse a persistent license for a streaming entitlement:
+    /// that surfaces as an error and Dart keeps online licensing.
+    private fun acquireOfflineLicense(
+        licenseUrl: String,
+        provisionUrl: String,
+        psshBase64: String,
+        result: MethodChannel.Result,
+    ) {
+        Thread {
+            var helper: OfflineLicenseHelper? = null
+            try {
+                val callback = RelayDrmCallback().apply {
+                    this.licenseUrl = licenseUrl
+                    this.provisionUrl = provisionUrl
+                }
+                helper = OfflineLicenseHelper(
+                    C.WIDEVINE_UUID,
+                    FrameworkMediaDrm.DEFAULT_PROVIDER,
+                    callback,
+                    emptyMap(),
+                )
+                val format = Format.Builder()
+                    .setSampleMimeType(MimeTypes.AUDIO_MP4)
+                    .setDrmInitData(
+                        DrmInitData(
+                            DrmInitData.SchemeData(
+                                C.WIDEVINE_UUID,
+                                MimeTypes.VIDEO_MP4,
+                                Base64.decode(psshBase64, Base64.DEFAULT),
+                            )
+                        )
+                    )
+                    .build()
+                val keySetId = helper.downloadLicense(format)
+                val encoded = Base64.encodeToString(keySetId, Base64.NO_WRAP)
+                handler.post { result.success(encoded) }
+            } catch (e: Exception) {
+                val message = generateSequence(e as Throwable) { it.cause }
+                    .take(3)
+                    .joinToString(" <- ") { "${it.javaClass.simpleName}: ${it.message ?: ""}" }
+                handler.post { result.error("ndrm_offline_license", message, null) }
+            } finally {
+                try {
+                    helper?.release()
+                } catch (_: Exception) {
+                }
+            }
+        }.start()
     }
 
     /// Whether the system has a Widevine CDM at all (some car head units and

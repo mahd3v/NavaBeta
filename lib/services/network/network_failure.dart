@@ -52,3 +52,10 @@ bool _connectionMessage(String message) {
     'connectexception',
   ].any(text.contains);
 }
+
+/// How long Spotify asked us to wait before asking for a license again,
+/// when [error] is a rate-limited license request that said so.
+Duration? licenseRetryAfter(Object? error) {
+  if (error is TrackPlaybackException) return licenseRetryAfter(error.cause);
+  return error is EmePlaybackException ? error.licenseRetryAfter : null;
+}
