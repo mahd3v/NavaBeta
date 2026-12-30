@@ -10,7 +10,7 @@ permissions:
 
 env:
   FLUTTER_VERSION: '3.44.0'
-  RELEASE_TAG: v2.0.0-beta.5
+  RELEASE_TAG: v2.0.0-beta.6
 
 jobs:
   android:
@@ -41,7 +41,7 @@ jobs:
       - name: Analyze
         run: flutter analyze lib
       - name: Test
-        run: flutter test test/models/app_preferences_test.dart test/app_locale_test.dart test/core/app_info_test.dart test/updates/update_service_test.dart test/downloads/track_download_service_test.dart test/protocol/track_playback_media_test.dart test/ui/player_ltr_controls_test.dart test/protocol/segmented_download_test.dart
+        run: flutter test test/models/app_preferences_test.dart test/app_locale_test.dart test/core/app_info_test.dart test/updates/update_service_test.dart test/downloads/track_download_service_test.dart test/protocol/track_playback_media_test.dart test/ui/player_ltr_controls_test.dart test/protocol/segmented_download_test.dart test/eme/license_throttle_test.dart test/services/playback_retry_controller_test.dart
       - name: Patch flutter_inappwebview_android for AGP 9
         run: |
           root=$(grep -o '"rootUri": *"file://[^"]*flutter_inappwebview_android-[^"]*"' .dart_tool/package_config.json | sed -E 's/.*"file:\/\/([^"]*)"/\1/')
@@ -63,8 +63,8 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Build APK
         run: |
-          flutter build apk --release --split-per-abi --build-name=2.0.0-beta.5 --build-number=5 --dart-define=FLUTIFY_RELEASE_TAG="$RELEASE_TAG"
-          flutter build apk --release --build-name=2.0.0-beta.5 --build-number=5 --dart-define=FLUTIFY_RELEASE_TAG="$RELEASE_TAG"
+          flutter build apk --release --split-per-abi --build-name=2.0.0-beta.6 --build-number=6 --dart-define=FLUTIFY_RELEASE_TAG="$RELEASE_TAG"
+          flutter build apk --release --build-name=2.0.0-beta.6 --build-number=6 --dart-define=FLUTIFY_RELEASE_TAG="$RELEASE_TAG"
           cd build/app/outputs/flutter-apk
           mv app-arm64-v8a-release.apk "NavaBeta-$RELEASE_TAG-android-arm64-v8a.apk"
           mv app-release.apk "NavaBeta-$RELEASE_TAG-android-universal.apk"
@@ -82,7 +82,7 @@ jobs:
           name: Nava Beta ${{ env.RELEASE_TAG }}
           prerelease: true
           body: |
-            نوا بتا 2.0.0-beta.5
+            نوا بتا 2.0.0-beta.6
             - رابط فارسی و راست‌چین با فونت وزیرمتن
             - پخش کامل آهنگ و میکس‌های روزانه با حساب اسپاتیفای (اکانت دوم پیشنهاد می‌شود)
             - دانلود آهنگ برای پخش آفلاین، با بخش جدا «دانلودشده‌ها» در کتابخانه
@@ -90,6 +90,7 @@ jobs:
             - کیفیت پخش و کیفیت دانلود از تنظیمات قابل انتخاب است (بالا 256 kbps یا معمولی 128 kbps)
             - کنترل‌های پلیر و تایمر استاندارد و چپ‌به‌راست شدند (قبلی سمت چپ، بعدی سمت راست)
             - قطع‌شدن پخش با VPN کمتر شد: بافر جلوتر پر می‌شود و دانلود گیرکرده سریع‌تر از سر گرفته می‌شود
+            - محدودیت اسپاتیفای (429) کمتر طول می‌کشد: درخواست تکراری لایسنس حذف شد و زمان انتظار خود اسپاتیفای رعایت می‌شود
             - در ایران به VPN نیاز دارد
             بر پایه Flutify (MIT) — مجوز و کپی‌رایت در LICENSE حفظ شده است.
           files: |
