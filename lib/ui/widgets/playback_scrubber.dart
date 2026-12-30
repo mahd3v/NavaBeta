@@ -79,88 +79,93 @@ class _PlaybackScrubberState extends State<PlaybackScrubber> {
       thumbColor: widget.activeColor,
     );
 
-    return RepaintBoundary(
-      child: ValueListenableBuilder<Duration>(
-        valueListenable: playback.positionNotifier,
-        builder: (context, position, _) {
-          final maxMs = durationMs > 0 ? durationMs.toDouble() : 1.0;
-          final valueMs = (_dragValueMs ?? position.inMilliseconds.toDouble())
-              .clamp(0.0, maxMs);
-          final shown = Duration(milliseconds: valueMs.round());
+    // Media timelines are always left-to-right (elapsed on the left,
+    // remaining/total on the right), even in the RTL Persian UI.
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: RepaintBoundary(
+        child: ValueListenableBuilder<Duration>(
+          valueListenable: playback.positionNotifier,
+          builder: (context, position, _) {
+            final maxMs = durationMs > 0 ? durationMs.toDouble() : 1.0;
+            final valueMs = (_dragValueMs ?? position.inMilliseconds.toDouble())
+                .clamp(0.0, maxMs);
+            final shown = Duration(milliseconds: valueMs.round());
 
-          final slider = SliderTheme(
-            data: sliderTheme,
-            child: Slider(
-              value: valueMs,
-              max: maxMs,
-              onChangeStart: (v) => setState(() => _dragValueMs = v),
-              onChanged: (v) => setState(() => _dragValueMs = v),
-              onChangeEnd: (v) {
-                playback.seekTo(Duration(milliseconds: v.round()));
-                setState(() => _dragValueMs = null);
-              },
-            ),
-          );
-
-          final remaining = Duration(
-            milliseconds: (durationMs - valueMs).round().clamp(0, durationMs),
-          );
-          if (widget.compactProgress != null) {
-            return _MorphingScrubber(
-              progress: compactness,
-              labelStyle: labelStyle,
-              elapsed: Formatters.formatDuration(shown),
-              remaining: '-${Formatters.formatDuration(remaining)}',
-              total: Formatters.formatDurationMs(durationMs),
-              slider: slider,
+            final slider = SliderTheme(
+              data: sliderTheme,
+              child: Slider(
+                value: valueMs,
+                max: maxMs,
+                onChangeStart: (v) => setState(() => _dragValueMs = v),
+                onChanged: (v) => setState(() => _dragValueMs = v),
+                onChangeEnd: (v) {
+                  playback.seekTo(Duration(milliseconds: v.round()));
+                  setState(() => _dragValueMs = null);
+                },
+              ),
             );
-          }
 
-          if (widget.compact) {
-            return Row(
-              children: [
-                SizedBox(
-                  width: 40,
-                  child: Text(
-                    Formatters.formatDuration(shown),
-                    style: labelStyle,
-                    textAlign: TextAlign.right,
+            final remaining = Duration(
+              milliseconds: (durationMs - valueMs).round().clamp(0, durationMs),
+            );
+            if (widget.compactProgress != null) {
+              return _MorphingScrubber(
+                progress: compactness,
+                labelStyle: labelStyle,
+                elapsed: Formatters.formatDuration(shown),
+                remaining: '-${Formatters.formatDuration(remaining)}',
+                total: Formatters.formatDurationMs(durationMs),
+                slider: slider,
+              );
+            }
+
+            if (widget.compact) {
+              return Row(
+                children: [
+                  SizedBox(
+                    width: 40,
+                    child: Text(
+                      Formatters.formatDuration(shown),
+                      style: labelStyle,
+                      textAlign: TextAlign.right,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(child: slider),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 40,
-                  child: Text(
-                    Formatters.formatDurationMs(durationMs),
-                    style: labelStyle,
+                  const SizedBox(width: 8),
+                  Expanded(child: slider),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 40,
+                    child: Text(
+                      Formatters.formatDurationMs(durationMs),
+                      style: labelStyle,
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                slider,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(Formatters.formatDuration(shown), style: labelStyle),
+                      Text(
+                        '-${Formatters.formatDuration(remaining)}',
+                        style: labelStyle,
+                      ),
+                    ],
                   ),
                 ),
               ],
             );
-          }
-
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              slider,
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14.0),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(Formatters.formatDuration(shown), style: labelStyle),
-                    Text(
-                      '-${Formatters.formatDuration(remaining)}',
-                      style: labelStyle,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
+          },
+        ),
       ),
     );
   }
@@ -290,23 +295,26 @@ class PlaybackProgressLine extends StatelessWidget {
     );
     final colorScheme = Theme.of(context).colorScheme;
 
-    return RepaintBoundary(
-      child: ValueListenableBuilder<Duration>(
-        valueListenable: playback.positionNotifier,
-        builder: (context, position, _) {
-          final fraction = durationMs <= 0
-              ? 0.0
-              : (position.inMilliseconds / durationMs).clamp(0.0, 1.0);
-          return LinearProgressIndicator(
-            value: fraction,
-            minHeight: height,
-            backgroundColor:
-                backgroundColor ?? colorScheme.surfaceContainerHighest,
-            valueColor: AlwaysStoppedAnimation<Color>(
-              color ?? colorScheme.primary,
-            ),
-          );
-        },
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: RepaintBoundary(
+        child: ValueListenableBuilder<Duration>(
+          valueListenable: playback.positionNotifier,
+          builder: (context, position, _) {
+            final fraction = durationMs <= 0
+                ? 0.0
+                : (position.inMilliseconds / durationMs).clamp(0.0, 1.0);
+            return LinearProgressIndicator(
+              value: fraction,
+              minHeight: height,
+              backgroundColor:
+                  backgroundColor ?? colorScheme.surfaceContainerHighest,
+              valueColor: AlwaysStoppedAnimation<Color>(
+                color ?? colorScheme.primary,
+              ),
+            );
+          },
+        ),
       ),
     );
   }

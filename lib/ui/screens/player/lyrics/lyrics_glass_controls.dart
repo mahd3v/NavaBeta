@@ -68,19 +68,23 @@ class LyricsGlassControls extends StatelessWidget {
         labelColor: Colors.white60,
       ),
       const SizedBox(height: 2),
-      Row(
-        mainAxisAlignment: full
-            ? MainAxisAlignment.spaceEvenly
-            : MainAxisAlignment.center,
-        children: [
-          if (full) const ShuffleButton(),
-          const SkipButton(next: false, size: 32),
-          SizedBox(width: full ? 0 : gap),
-          const PlayPauseButton(size: 56, iconSize: 32),
-          SizedBox(width: full ? 0 : gap),
-          const SkipButton(next: true, size: 32),
-          if (full) const RepeatButton(),
-        ],
+      // Transport controls are always left-to-right, even in the RTL UI.
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Row(
+          mainAxisAlignment: full
+              ? MainAxisAlignment.spaceEvenly
+              : MainAxisAlignment.center,
+          children: [
+            if (full) const ShuffleButton(),
+            const SkipButton(next: false, size: 32),
+            SizedBox(width: full ? 0 : gap),
+            const PlayPauseButton(size: 56, iconSize: 32),
+            SizedBox(width: full ? 0 : gap),
+            const SkipButton(next: true, size: 32),
+            if (full) const RepeatButton(),
+          ],
+        ),
       ),
     ];
   }

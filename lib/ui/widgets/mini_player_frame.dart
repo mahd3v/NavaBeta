@@ -188,10 +188,15 @@ class MiniPlayerRowLayout extends StatelessWidget {
         padding: left
             ? padding.copyWith(left: padding.right, right: _textInset)
             : padding,
-        child: Row(
-          children: left
-              ? [...buttons.reversed, const SizedBox(width: 6), ...info]
-              : [...info, ...buttons],
+        // Player bars are always left-to-right (artwork/title on the left,
+        // actions on the right), even in the RTL Persian UI.
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(
+            children: left
+                ? [...buttons.reversed, const SizedBox(width: 6), ...info]
+                : [...info, ...buttons],
+          ),
         ),
       );
     },

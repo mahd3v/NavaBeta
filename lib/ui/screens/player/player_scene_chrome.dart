@@ -86,29 +86,34 @@ class PlayerSceneControlsGroup extends StatelessWidget {
                   showModes: true,
                   style: RemoteControlsStyle.glassFull,
                 )
-              : Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const ShuffleButton(),
-                    const SkipButton(next: false),
-                    PlayPauseButton(
-                      size: lerpDouble(60, 52, compactness)!,
-                      iconSize: lerpDouble(34, 44, compactness)!,
-                      background: Colors.white.withValues(
-                        alpha: 1 - compactness,
+              // Transport controls are always left-to-right (shuffle,
+              // previous, play, next, repeat), even in the RTL UI.
+              : Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const ShuffleButton(),
+                      const SkipButton(next: false),
+                      PlayPauseButton(
+                        size: lerpDouble(60, 52, compactness)!,
+                        iconSize: lerpDouble(34, 44, compactness)!,
+                        background: Colors.white.withValues(
+                          alpha: 1 - compactness,
+                        ),
+                        foreground: Color.lerp(
+                          Colors.black,
+                          Colors.white,
+                          compactness,
+                        )!,
+                        backgroundAnimationDuration: lyricsProgress == null
+                            ? kThemeChangeDuration
+                            : Duration.zero,
                       ),
-                      foreground: Color.lerp(
-                        Colors.black,
-                        Colors.white,
-                        compactness,
-                      )!,
-                      backgroundAnimationDuration: lyricsProgress == null
-                          ? kThemeChangeDuration
-                          : Duration.zero,
-                    ),
-                    const SkipButton(next: true),
-                    const RepeatButton(),
-                  ],
+                      const SkipButton(next: true),
+                      const RepeatButton(),
+                    ],
+                  ),
                 ),
         ),
         if (footer != null) ...[
@@ -265,44 +270,49 @@ class PlayerSceneTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 6.0),
-      child: Row(
-        children: [
-          IconButton(
-            icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
-            color: Colors.white,
-            tooltip: context.l10n.commonClose,
-            // maybePop: let the player screen route do an interruptible
-            // collapse (it pops only after landing back on the mini bar)
-            onPressed: () => Navigator.maybePop(context),
-          ),
-          Expanded(
-            child: PlayerContextHeader(
-              playbackContext: playbackContext,
-              track: track,
+      // Player chrome is always left-to-right (close on the left, options
+      // on the right), even in the RTL Persian UI.
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Row(
+          children: [
+            IconButton(
+              icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
+              color: Colors.white,
+              tooltip: context.l10n.commonClose,
+              // maybePop: let the player screen route do an interruptible
+              // collapse (it pops only after landing back on the mini bar)
+              onPressed: () => Navigator.maybePop(context),
             ),
-          ),
-          // The ⋯ button itself turns into a glass blob while the menu is open
-          // (AppleMoreMenu)
-          AppleMoreMenuSource(
-            child: PlayerMenuTheme(
-              child: Builder(
-                // Separate context so the menu anchors below the button in
-                // desktop dialogs
-                builder: (buttonContext) => IconButton(
-                  icon: const Icon(Icons.more_vert_rounded, size: 22),
-                  color: Colors.white,
-                  tooltip: context.l10n.commonMoreOptions,
-                  onPressed: () => TrackMenu.show(
-                    buttonContext,
-                    track,
-                    onConnect: onConnect,
-                    morph: true,
+            Expanded(
+              child: PlayerContextHeader(
+                playbackContext: playbackContext,
+                track: track,
+              ),
+            ),
+            // The ⋯ button itself turns into a glass blob while the menu is open
+            // (AppleMoreMenu)
+            AppleMoreMenuSource(
+              child: PlayerMenuTheme(
+                child: Builder(
+                  // Separate context so the menu anchors below the button in
+                  // desktop dialogs
+                  builder: (buttonContext) => IconButton(
+                    icon: const Icon(Icons.more_vert_rounded, size: 22),
+                    color: Colors.white,
+                    tooltip: context.l10n.commonMoreOptions,
+                    onPressed: () => TrackMenu.show(
+                      buttonContext,
+                      track,
+                      onConnect: onConnect,
+                      morph: true,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -402,31 +412,35 @@ class PlayerSceneTitleRow extends StatelessWidget {
       padding: compact
           ? EdgeInsets.zero
           : const EdgeInsets.fromLTRB(24, 8, 12, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: compact
-                ? Semantics(
-                    button: onTap != null,
-                    child: InkWell(
-                      key: const ValueKey('player-card-title'),
-                      onTap: onTap,
-                      canRequestFocus: onTap != null,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          heightFactor: 1,
-                          child: title,
+      // Title on the left, like on the right, even in the RTL UI.
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Row(
+          children: [
+            Expanded(
+              child: compact
+                  ? Semantics(
+                      button: onTap != null,
+                      child: InkWell(
+                        key: const ValueKey('player-card-title'),
+                        onTap: onTap,
+                        canRequestFocus: onTap != null,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            heightFactor: 1,
+                            child: title,
+                          ),
                         ),
                       ),
-                    ),
-                  )
-                : title,
-          ),
-          LikeButton(track: track, size: 28),
-          ?trailing,
-        ],
+                    )
+                  : title,
+            ),
+            LikeButton(track: track, size: 28),
+            ?trailing,
+          ],
+        ),
       ),
     );
   }
@@ -579,7 +593,11 @@ class PlayerSceneBottomBar extends StatelessWidget {
           const EdgeInsets.symmetric(horizontal: 8),
           lyricsProgress ?? 0,
         )!,
-        child: Row(children: left ? children.reversed.toList() : children),
+        // Device on the left, lyrics/queue on the right, even in RTL.
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(children: left ? children.reversed.toList() : children),
+        ),
       );
     }
 
@@ -679,61 +697,69 @@ class PlayerSceneMiniBar extends StatelessWidget {
     );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(
-        children: [
-          CoverImage(
-            url: track.coverUrl,
-            size: 34,
-            borderRadius: BorderRadius.circular(7),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  track.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Row(
+          children: [
+            CoverImage(
+              url: track.coverUrl,
+              size: 34,
+              borderRadius: BorderRadius.circular(7),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    track.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                Text(
-                  track.artistNames,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: Colors.white70,
+                  Text(
+                    track.artistNames,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: Colors.white70,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          LikeButton(track: track, size: 20),
-          IconButton(
-            tooltip: context.l10n.deviceConnectShort,
-            visualDensity: VisualDensity.compact,
-            onPressed: onDevices,
-            icon: Icon(
-              Icons.devices_rounded,
-              size: 19,
-              color: deviceActive ? theme.colorScheme.primary : Colors.white70,
+            LikeButton(track: track, size: 20),
+            IconButton(
+              tooltip: context.l10n.deviceConnectShort,
+              visualDensity: VisualDensity.compact,
+              onPressed: onDevices,
+              icon: Icon(
+                Icons.devices_rounded,
+                size: 19,
+                color: deviceActive
+                    ? theme.colorScheme.primary
+                    : Colors.white70,
+              ),
             ),
-          ),
-          if (remote)
-            const RemoteTransportControls(showModes: false, style: _remoteStyle)
-          else ...[
-            const PlayPauseButton(size: 34, iconSize: 20),
-            const SkipButton(
-              next: true,
-              size: 24,
-              constraints: BoxConstraints.tightFor(width: 32, height: 32),
-            ),
+            if (remote)
+              const RemoteTransportControls(
+                showModes: false,
+                style: _remoteStyle,
+              )
+            else ...[
+              const PlayPauseButton(size: 34, iconSize: 20),
+              const SkipButton(
+                next: true,
+                size: 24,
+                constraints: BoxConstraints.tightFor(width: 32, height: 32),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

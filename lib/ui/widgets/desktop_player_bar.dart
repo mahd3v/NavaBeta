@@ -79,44 +79,47 @@ class DesktopPlayerBar extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ShuffleButton(
-                              size: 18,
-                              inactiveColor: colorScheme.onSurfaceVariant,
-                              constraints: _small,
-                            ),
-                            const SizedBox(width: 8),
-                            SkipButton(
-                              next: false,
-                              size: 22,
-                              color: colorScheme.onSurface,
-                              constraints: _small,
-                            ),
-                            const SizedBox(width: 10),
-                            // Dark: white background, black icon; light: black
-                            // background, white icon.
-                            PlayPauseButton(
-                              size: 36,
-                              iconSize: 22,
-                              background: colorScheme.onSurface,
-                              foreground: colorScheme.surface,
-                            ),
-                            const SizedBox(width: 10),
-                            SkipButton(
-                              next: true,
-                              size: 22,
-                              color: colorScheme.onSurface,
-                              constraints: _small,
-                            ),
-                            const SizedBox(width: 8),
-                            RepeatButton(
-                              size: 18,
-                              inactiveColor: colorScheme.onSurfaceVariant,
-                              constraints: _small,
-                            ),
-                          ],
+                        Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ShuffleButton(
+                                size: 18,
+                                inactiveColor: colorScheme.onSurfaceVariant,
+                                constraints: _small,
+                              ),
+                              const SizedBox(width: 8),
+                              SkipButton(
+                                next: false,
+                                size: 22,
+                                color: colorScheme.onSurface,
+                                constraints: _small,
+                              ),
+                              const SizedBox(width: 10),
+                              // Dark: white background, black icon; light: black
+                              // background, white icon.
+                              PlayPauseButton(
+                                size: 36,
+                                iconSize: 22,
+                                background: colorScheme.onSurface,
+                                foreground: colorScheme.surface,
+                              ),
+                              const SizedBox(width: 10),
+                              SkipButton(
+                                next: true,
+                                size: 22,
+                                color: colorScheme.onSurface,
+                                constraints: _small,
+                              ),
+                              const SizedBox(width: 8),
+                              RepeatButton(
+                                size: 18,
+                                inactiveColor: colorScheme.onSurfaceVariant,
+                                constraints: _small,
+                              ),
+                            ],
+                          ),
                         ),
                         const PlaybackScrubber(compact: true),
                       ],
@@ -596,35 +599,40 @@ class _VolumeControl extends StatelessWidget {
         ? Icons.volume_down_rounded
         : Icons.volume_up_rounded;
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        IconButton(
-          icon: Icon(icon, size: 18),
-          color: colorScheme.onSurfaceVariant,
-          tooltip: volume == 0
-              ? context.l10n.playerUnmute
-              : context.l10n.playerMute,
-          style: _barIconStyle,
-          onPressed: playback.toggleMute,
-        ),
-        if (showSlider)
-          SizedBox(
-            width: sliderWidth,
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 3.0,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 4),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 8),
-              ),
-              child: Slider(
-                value: volume,
-                onChanged: (v) => playback.setVolume(v),
-                onChangeEnd: (v) => playback.setVolume(v, persist: true),
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            icon: Icon(icon, size: 18),
+            color: colorScheme.onSurfaceVariant,
+            tooltip: volume == 0
+                ? context.l10n.playerUnmute
+                : context.l10n.playerMute,
+            style: _barIconStyle,
+            onPressed: playback.toggleMute,
+          ),
+          if (showSlider)
+            SizedBox(
+              width: sliderWidth,
+              child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 3.0,
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 4,
+                  ),
+                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 8),
+                ),
+                child: Slider(
+                  value: volume,
+                  onChanged: (v) => playback.setVolume(v),
+                  onChangeEnd: (v) => playback.setVolume(v, persist: true),
+                ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }

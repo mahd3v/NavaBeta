@@ -94,55 +94,59 @@ class _RemoteScrubberState extends State<RemoteScrubber> {
       builder: (context, positionMs, durationMs) {
         final max = durationMs > 0 ? durationMs.toDouble() : 1.0;
         final value = (_dragMs ?? positionMs.toDouble()).clamp(0.0, max);
-        return Row(
-          children: [
-            SizedBox(
-              width: 40,
-              child: Text(
-                Formatters.formatDurationMs(value.round()),
-                textAlign: TextAlign.right,
-                style: labelStyle,
-              ),
-            ),
-            Expanded(
-              child: SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  trackHeight: lerpDouble(4, 3, compactness),
-                  thumbShape: RoundSliderThumbShape(
-                    enabledThumbRadius: lerpDouble(7, 5, compactness)!,
-                  ),
-                  overlayShape: RoundSliderOverlayShape(
-                    overlayRadius: lerpDouble(16, 10, compactness)!,
-                  ),
-                  activeTrackColor: widget.activeColor,
-                  thumbColor: widget.activeColor,
-                  inactiveTrackColor: widget.inactiveColor,
-                ),
-                child: Slider(
-                  value: value,
-                  max: max,
-                  onChanged: durationMs > 0
-                      ? (v) => setState(() => _dragMs = v)
-                      : null,
-                  onChangeEnd: (v) {
-                    setState(() => _dragMs = null);
-                    final connect = context.read<ConnectProvider>();
-                    ConnectActions.run(
-                      context,
-                      () => connect.seekTo(v.round()),
-                    );
-                  },
+        // Media timelines are always left-to-right, even in the RTL UI.
+        return Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(
+            children: [
+              SizedBox(
+                width: 40,
+                child: Text(
+                  Formatters.formatDurationMs(value.round()),
+                  textAlign: TextAlign.right,
+                  style: labelStyle,
                 ),
               ),
-            ),
-            SizedBox(
-              width: 40,
-              child: Text(
-                Formatters.formatDurationMs(durationMs),
-                style: labelStyle,
+              Expanded(
+                child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: lerpDouble(4, 3, compactness),
+                    thumbShape: RoundSliderThumbShape(
+                      enabledThumbRadius: lerpDouble(7, 5, compactness)!,
+                    ),
+                    overlayShape: RoundSliderOverlayShape(
+                      overlayRadius: lerpDouble(16, 10, compactness)!,
+                    ),
+                    activeTrackColor: widget.activeColor,
+                    thumbColor: widget.activeColor,
+                    inactiveTrackColor: widget.inactiveColor,
+                  ),
+                  child: Slider(
+                    value: value,
+                    max: max,
+                    onChanged: durationMs > 0
+                        ? (v) => setState(() => _dragMs = v)
+                        : null,
+                    onChangeEnd: (v) {
+                      setState(() => _dragMs = null);
+                      final connect = context.read<ConnectProvider>();
+                      ConnectActions.run(
+                        context,
+                        () => connect.seekTo(v.round()),
+                      );
+                    },
+                  ),
+                ),
               ),
-            ),
-          ],
+              SizedBox(
+                width: 40,
+                child: Text(
+                  Formatters.formatDurationMs(durationMs),
+                  style: labelStyle,
+                ),
+              ),
+            ],
+          ),
         );
       },
     );

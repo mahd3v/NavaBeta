@@ -129,39 +129,42 @@ class OhosCoverScreen extends StatelessWidget {
                         ],
                       ),
                     ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      IconButton(
-                        iconSize: compact ? 24 : 28,
-                        icon: const Icon(Icons.skip_previous_rounded),
-                        onPressed: playback == null || track == null
-                            ? null
-                            : () => unawaited(playback.previousTrack()),
-                      ),
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          shape: const CircleBorder(),
-                          padding: EdgeInsets.all(compact ? 10 : 14),
+                  Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        IconButton(
+                          iconSize: compact ? 24 : 28,
+                          icon: const Icon(Icons.skip_previous_rounded),
+                          onPressed: playback == null || track == null
+                              ? null
+                              : () => unawaited(playback.previousTrack()),
                         ),
-                        onPressed: playback == null || track == null
-                            ? null
-                            : () => unawaited(playback.togglePlayPause()),
-                        child: Icon(
-                          isPlaying
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                          size: compact ? 24 : 28,
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            shape: const CircleBorder(),
+                            padding: EdgeInsets.all(compact ? 10 : 14),
+                          ),
+                          onPressed: playback == null || track == null
+                              ? null
+                              : () => unawaited(playback.togglePlayPause()),
+                          child: Icon(
+                            isPlaying
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            size: compact ? 24 : 28,
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        iconSize: compact ? 24 : 28,
-                        icon: const Icon(Icons.skip_next_rounded),
-                        onPressed: playback == null || track == null
-                            ? null
-                            : () => unawaited(playback.nextTrack()),
-                      ),
-                    ],
+                        IconButton(
+                          iconSize: compact ? 24 : 28,
+                          icon: const Icon(Icons.skip_next_rounded),
+                          onPressed: playback == null || track == null
+                              ? null
+                              : () => unawaited(playback.nextTrack()),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),

@@ -179,20 +179,28 @@ class RemoteTransportControls extends StatelessWidget {
         ),
     ];
 
+    // Transport controls are always left-to-right (shuffle, previous, play,
+    // next, repeat), even in the RTL Persian UI.
     if (s.spread) {
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: children,
+      return Directionality(
+        textDirection: TextDirection.ltr,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: children,
+        ),
       );
     }
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) SizedBox(width: s.gap),
-          children[i],
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) SizedBox(width: s.gap),
+            children[i],
+          ],
         ],
-      ],
+      ),
     );
   }
 }
