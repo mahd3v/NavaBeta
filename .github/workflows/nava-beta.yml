@@ -41,7 +41,7 @@ jobs:
       - name: Analyze
         run: flutter analyze lib
       - name: Test
-        run: flutter test test/app_locale_test.dart test/core/app_info_test.dart test/updates/update_service_test.dart test/downloads/track_download_service_test.dart test/protocol/track_playback_media_test.dart
+        run: flutter test test/models/app_preferences_test.dart test/app_locale_test.dart test/core/app_info_test.dart test/updates/update_service_test.dart test/downloads/track_download_service_test.dart test/protocol/track_playback_media_test.dart
       - name: Patch flutter_inappwebview_android for AGP 9
         run: |
           root=$(grep -o '"rootUri": *"file://[^"]*flutter_inappwebview_android-[^"]*"' .dart_tool/package_config.json | sed -E 's/.*"file:\/\/([^"]*)"/\1/')
@@ -87,6 +87,7 @@ jobs:
             - پخش کامل آهنگ و میکس‌های روزانه با حساب اسپاتیفای (اکانت دوم پیشنهاد می‌شود)
             - دانلود آهنگ برای پخش آفلاین، با بخش جدا «دانلودشده‌ها» در کتابخانه
             - کیفیت پخش و دانلود به بالاترین سطح ممکن رسید (256k)؛ اگر حساب رایگان اجازه ندهد، خودکار به 128k برمی‌گردد
+            - کیفیت پخش و کیفیت دانلود از تنظیمات قابل انتخاب است (بالا 256 kbps یا معمولی 128 kbps)
             - در ایران به VPN نیاز دارد
             بر پایه Flutify (MIT) — مجوز و کپی‌رایت در LICENSE حفظ شده است.
           files: |
