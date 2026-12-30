@@ -24,6 +24,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.drm.DefaultDrmSessionManager
+import androidx.media3.exoplayer.drm.DrmSessionEventListener
 import androidx.media3.exoplayer.drm.ExoMediaDrm
 import androidx.media3.exoplayer.drm.FrameworkMediaDrm
 import androidx.media3.exoplayer.drm.MediaDrmCallback
@@ -220,11 +221,15 @@ class NativeDrmPlugin(
                     this.licenseUrl = licenseUrl
                     this.provisionUrl = provisionUrl
                 }
+                val manager = DefaultDrmSessionManager.Builder()
+                    .setUuidAndExoMediaDrmProvider(
+                        C.WIDEVINE_UUID,
+                        FrameworkMediaDrm.DEFAULT_PROVIDER,
+                    )
+                    .build(callback)
                 helper = OfflineLicenseHelper(
-                    C.WIDEVINE_UUID,
-                    FrameworkMediaDrm.DEFAULT_PROVIDER,
-                    callback,
-                    emptyMap(),
+                    manager,
+                    DrmSessionEventListener.EventDispatcher(),
                 )
                 val format = Format.Builder()
                     .setSampleMimeType(MimeTypes.AUDIO_MP4)
